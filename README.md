@@ -104,7 +104,9 @@ $ curl -H "Accept-Language: ar-EG,ar;q=0.9" localhost:8080
 ```
 
 `ar-EG` matched the `ar` locale through its base language. The middleware
-tries the locale cookie first (`SetCookie` writes it for a language picker),
+tries the locale cookie first (`SetCookie` writes it for a language picker, which is a POST form: a
+GET never changes state, [neozp D9](https://github.com/epistemer/neozp/blob/main/docs/decisions.md);
+ui's `layout.LocaleMenu` is one),
 then `Accept-Language`, then the configured default.
 
 ## How text is chosen

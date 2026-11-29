@@ -5,6 +5,10 @@ v1. The contract is the locked [interface](interface.md); how it's built is in
 [implementation.md](implementation.md). Progress is logged in
 [status.md](status.md).
 
+`v1.0.0` is epistemer's call. It waits until Confab uses i18n's whole
+surface with no open bug or contradiction finding against it
+([neozp D2](https://github.com/epistemer/neozp/blob/main/docs/decisions.md)).
+
 ## v0.1.0
 
 Each item lands as a PR with green CI and a review by the other model family.
