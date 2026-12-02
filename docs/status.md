@@ -4,6 +4,24 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-02: `ErrUnknownLocale` is public, amendment I2 (v0.5.0)
+
+- **Asked for by** Confab's finding F35: `Translator.Locale` reports a missing
+  locale with a bool, and an app that returned `ErrUnknownLocale` showed a
+  500, so Confab declared its own error.
+- **Decided by you:** neozp D13 (2026-12-02), the default: the variable
+  becomes a public error with its own key, mapped to 404; `Locale` keeps
+  `(Locale, bool)`.
+- **Landed:** `ErrUnknownLocale` implements `TKer` and `Kind() string` with the
+  key `errors.i18n.no_locale` (no argument, "that language isn't available",
+  `not_found`); interface §8.5, the amendment log, CHANGELOG v0.5.0, the
+  roadmap and the `i18n` skill say so. `errors.Is`, `errors.Unwrap` and every
+  `Error()` are unchanged; the `Translator`'s own errors still carry the code
+  under `errors.i18n.unknown_locale`. errors needs no change: `errors.T`,
+  `Public` and `KindOf` work on it, bare or wrapped (checked against errors
+  v0.2.0).
+- **Waiting on you:** nothing.
+
 ## 2026-11-24: public errors, amendment I1 (v0.4.0)
 
 - **Asked for by** Confab's finding F29. `/admin/translations/xx` answered

@@ -208,6 +208,8 @@ M6.4 on its `v0.1.0`.
 
 **Done in v0.4.0** (interface §8.5, amendment I1): the `Translator`'s errors
 are public, and github.com/epistemer/errors shows them with their kinds.
+**Done in v0.5.0** (amendment I2, neozp D13, Confab's F35): `ErrUnknownLocale`
+is public itself, so an app that finds a locale missing returns it.
 
 - **Why:** this waited on the errors redesign. In zp, `errors.T` needs an exact
   `err.Error()` match, so a wrapped error shows "unknown error occurred". The

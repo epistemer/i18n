@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.5.0 (2026-12-02)
+
+- **`ErrUnknownLocale` is a public error** (interface §8.5, amendment I2,
+  neozp D13, Confab's F35). It implements `TKer` and `Kind() string` with a
+  key of its own, `errors.i18n.no_locale` ("that language isn't available",
+  kind `not_found`, no argument), so an app that finds a locale missing
+  (`Translator.Locale` answers with a bool) returns the variable and people see
+  it in their language; `errors.T`, `Public` and `KindOf` work on it, and an
+  API writer maps it to 404. The key is registered like the other six, so a
+  deployment edits it in the running app.
+- `Translator.Locale` still returns `(Locale, bool)`. `errors.Is`,
+  `errors.Unwrap`, every `Error()` text and the other five variables are
+  unchanged (the other five stay bare-not-public). The `Translator`'s own
+  errors still carry the code under `errors.i18n.unknown_locale`.
+- A program that tested that `ErrUnknownLocale` does *not* implement `Ter`
+  would now see the opposite; nothing else changes.
+
 ## v0.4.0 (2026-11-24)
 
 - **Public errors** (interface §8.5, D11, amendment I1): every error the

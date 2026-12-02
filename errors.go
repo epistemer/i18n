@@ -11,18 +11,25 @@ import (
 //
 // Every error the Translator returns that wraps one of these is public: it
 // implements TKer and Kind() string (for github.com/epistemer/errors), while
-// keeping the same Error() string and Unwrap() target. i18n never returns any
-// of these variables bare; the variables themselves are not public.
+// keeping the same Error() string and Unwrap() target. i18n never returns
+// the other variables bare; they are not public.
+//
+// ErrUnknownLocale is public itself (amendment I2, neozp D13): an app that
+// finds a locale missing, as Translator.Locale reports with its bool, returns
+// the variable and people see "that language isn't available" in their own
+// language, with kind not_found. It has a key of its own, with no argument,
+// since there's no code to name.
 var (
-	ErrInvalidCode   = errors.New("i18n: invalid locale code")
-	ErrUnknownLocale = errors.New("i18n: unknown locale")
-	ErrLocaleExists  = errors.New("i18n: locale already exists")
-	ErrSourceLocale  = errors.New("i18n: the source locale can't be deleted")
-	ErrUnknownKey    = errors.New("i18n: unknown key")
-	ErrFormat        = errors.New("i18n: text doesn't fit the code's format verbs")
+	ErrInvalidCode         = errors.New("i18n: invalid locale code")
+	ErrUnknownLocale error = &publicSentinel{msg: "i18n: unknown locale", key: keyErrNoLocale}
+	ErrLocaleExists        = errors.New("i18n: locale already exists")
+	ErrSourceLocale        = errors.New("i18n: the source locale can't be deleted")
+	ErrUnknownKey          = errors.New("i18n: unknown key")
+	ErrFormat              = errors.New("i18n: text doesn't fit the code's format verbs")
 )
 
 var (
+	keyErrNoLocale      = errKeyNoArg("errors.i18n.no_locale", "that language isn't available", "not_found")
 	keyErrInvalidCode   = errKey("errors.i18n.invalid_code", `"%s" isn't a valid locale code`, "invalid")
 	keyErrUnknownLocale = errKey("errors.i18n.unknown_locale", "there's no locale with the code %s", "not_found")
 	keyErrLocaleExists  = errKey("errors.i18n.locale_exists", "the locale %s already exists", "conflict")
@@ -30,6 +37,21 @@ var (
 	keyErrUnknownKey    = errKey("errors.i18n.unknown_key", "there's no text with the key %s", "not_found")
 	keyErrFormat        = errKey("errors.i18n.format", "the translation's placeholders must match the original's: %s", "invalid")
 )
+
+// publicSentinel is the sentinel variable that is public itself: T, K and
+// Kind from a key without an argument. The Translator's errors wrap it, so
+// errors.Is and errors.Unwrap hold as they always did.
+type publicSentinel struct {
+	msg string
+	key errorKey
+}
+
+func (e *publicSentinel) Error() string { return e.msg }
+func (e *publicSentinel) K() string     { return e.key.K() }
+func (e *publicSentinel) Kind() string  { return e.key.kind }
+func (e *publicSentinel) T(ctx context.Context, _ ...any) string {
+	return e.key.T(ctx)
+}
 
 // errorKey is a public error's key and its kind, as errors' Kind.String()
 // spells it. The kind is written once, here, for both the key's meta and
@@ -41,6 +63,10 @@ type errorKey struct {
 
 func errKey(name, text, kind string) errorKey {
 	return errorKey{Key(name, text, []byte(`{"kind":"`+kind+`","args":["string"]}`)...), kind}
+}
+
+func errKeyNoArg(name, text, kind string) errorKey {
+	return errorKey{Key(name, text, []byte(`{"kind":"`+kind+`","args":[]}`)...), kind}
 }
 
 // pubError is what the Translator returns: Error() for logs, as before

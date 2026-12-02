@@ -521,10 +521,12 @@ func (t *Translator) Prune() (removed []string, err error) // deletes orphans an
 ### 8.5 Errors people see
 
 ```go
-// Unchanged: the same variables, values and Error() texts. Compare with errors.Is.
+// The same variables and Error() texts. Compare with errors.Is. From I2,
+// ErrUnknownLocale is a value that is public itself (see below); the other
+// five are errors.New values.
 var (
 	ErrInvalidCode   = errors.New("i18n: invalid locale code")
-	ErrUnknownLocale = errors.New("i18n: unknown locale")
+	ErrUnknownLocale error // public itself: errors.i18n.no_locale, not_found
 	ErrLocaleExists  = errors.New("i18n: locale already exists")
 	ErrSourceLocale  = errors.New("i18n: the source locale can't be deleted")
 	ErrUnknownKey    = errors.New("i18n: unknown key")
@@ -542,6 +544,7 @@ errors.
 |---|---|---|---|---|
 | `ErrInvalidCode` | `errors.i18n.invalid_code` | `"%s" isn't a valid locale code` | the code as given | `invalid` |
 | `ErrUnknownLocale` | `errors.i18n.unknown_locale` | `there's no locale with the code %s` | the code, canonical when valid | `not_found` |
+| `ErrUnknownLocale`, bare (I2) | `errors.i18n.no_locale` | `that language isn't available` | none | `not_found` |
 | `ErrLocaleExists` | `errors.i18n.locale_exists` | `the locale %s already exists` | the canonical code | `conflict` |
 | `ErrSourceLocale` | `errors.i18n.source_locale` | `%s is the source locale, so it can't be deleted` | the canonical code | `conflict` |
 | `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | the key | `not_found` |
@@ -555,7 +558,22 @@ errors.
 - `errors.Is(err, ErrUnknownLocale)` holds as before. `errors.Unwrap(err)`
   returns the variable, as `fmt.Errorf("%w: …")` did.
 - The variables themselves aren't public, as errors' `Def1` isn't: one
-  returned bare shows errors' `Unknown`. i18n never returns one bare.
+  returned bare shows errors' `Unknown`. i18n never returns one bare. The
+  one exception is `ErrUnknownLocale` (amendment I2, neozp D13): it is public
+  itself, so an app that finds a locale missing (`Locale` reports it with its
+  bool) can return it. It implements `TKer` and `Kind() string` with a key of
+  its own and no argument, since there's no code to name:
+  `errors.i18n.no_locale`, text `that language isn't available`, kind
+  `not_found`. `errors.T`, `Public` and `KindOf` work on it, bare or wrapped
+  with `%w`, so an API writer maps it to 404. Its `Error()` is unchanged
+  (`i18n: unknown locale`), and the `Translator`'s own errors still wrap it
+  and carry the code under `errors.i18n.unknown_locale`. Because the variable
+  is public, any error that wraps it with `%w` and no public error of its own
+  shows as `not_found` (404 through an API writer); an app that wraps it for an
+  internal failure wraps it in an error of its own kind. `errors.As` finds the
+  outermost public error, so a `Translator` error is never shadowed by it. A
+  `Ter` argument is rendered as a label (§5.2), so passing the variable as an
+  argument to `T` renders its text, not `Error()`.
 - `ErrFormat`'s argument lists the verbs of the code's text, each once, in
   the order they first appear, separated by spaces and written as in the
   code's text: `%d`, or `%[2]d %[1]s`. A code text that `fmt` can't parse,
@@ -641,6 +659,7 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-11-13 | **The `labels` generator** ([ADR 0003](adr/0003-labels-generator.md)). i18n ships one generator, as data: a metafile and a template that the neozp generation driver runs. It reads every `labels/v1` file in the app and writes `zz_<package>_i18n.go` per package: a variable for each label that names one, and `L10n(path)` over the labels that have a path. It fails when one key has two texts in the app, or when a package declares a variable or a path twice. No new exported Go API and no new dependency (§2, §11). Direction chosen by epistemer: one generation pipeline over shared metadata, in place of each generator writing `i18n.Key` calls from its own template. What the file holds and what's checked decided by Claude; overturnable. In effect from v0.2.0 (§2, §3.4, §11) |
 | 2026-11-14 | **Label arguments** (§5.2). An argument that implements `Ter` is rendered with the same context before the text is formatted, so a label passed as an argument shows in the request's locale instead of a struct dump; with no translator, its code text. Arguments render before `T` opens its read transaction and the text is formatted after it, because a nested bbolt read transaction in one goroutine can deadlock behind a waiting writer. Fit rules unchanged. Asked for by the errors package (its interface §9), which doesn't depend on it. Proposed by Claude, approved by epistemer on 2026-11-14. In effect from v0.3.0 |
 | 2026-11-24 | **Public errors** (§8.5, D11). Confab's finding F29: `/admin/translations/xx` answered 500 "something went wrong", and a translation that dropped a `%d` was refused without saying why. Every error the `Translator` returns implements `TKer` and `Kind() string`, with a key under `errors.i18n.`, a detail argument and a kind; the variables, `errors.Is` and `Error()` are unchanged. The kind needs errors' amendment E1 (`KindOf` reads `Kind() string`), because i18n can't import errors. Direction by epistemer ("I1 yes, structurally", 2026-11-24); the details proposed by Claude and locked by epistemer as drafted on 2026-11-24 (all six errors, a detail argument each, the §8.5 table), relayed through the Confab session. Clarified by Claude from the pre-merge review: `ErrFormat`'s argument falls back to the code's text when that text can't be parsed. In effect from v0.4.0 |
+| 2026-12-02 | **Amendment I2** (neozp D13, F35). `ErrUnknownLocale` is public itself: it implements `TKer` and `Kind() string` with the key `errors.i18n.no_locale` (no argument, `that language isn't available`, `not_found`), so an app that finds a locale missing returns the variable and `errors.T` shows it in the person's language and an API writer maps it to 404. `Translator.Locale` keeps `(Locale, bool)`; `errors.Is`, `errors.Unwrap` and every `Error()` are unchanged. The key is permanent. |
 
 ---
 
