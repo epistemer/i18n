@@ -3,6 +3,7 @@ package i18n_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -240,7 +241,6 @@ func TestPublicErrors_TranslatedAndFormatVerbs(t *testing.T) {
 func TestPublicErrors_BareVariablesNotTer(t *testing.T) {
 	for _, err := range []error{
 		i18n.ErrInvalidCode,
-		i18n.ErrUnknownLocale,
 		i18n.ErrLocaleExists,
 		i18n.ErrSourceLocale,
 		i18n.ErrUnknownKey,
@@ -255,6 +255,70 @@ func TestPublicErrors_BareVariablesNotTer(t *testing.T) {
 	}
 }
 
+// ErrUnknownLocale is the one variable that is public itself (amendment I2):
+// an app that finds a locale missing returns it, and people see it in their
+// language, as a not_found.
+func TestPublicErrors_UnknownLocaleVariable(t *testing.T) {
+	tr := openTestTranslator(t)
+	must(tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية"}))
+	srcCtx := i18n.WithContext(context.Background(), tr, tr.Source())
+	arCtx := i18n.WithContext(context.Background(), tr, tr.Match("ar"))
+
+	var err error = i18n.ErrUnknownLocale
+	pub, ok := err.(publicError)
+	if !ok {
+		t.Fatalf("%T doesn't implement TKer + Kind() string", err)
+	}
+	if got := pub.K(); got != "errors.i18n.no_locale" {
+		t.Errorf("K() = %q", got)
+	}
+	if got := pub.Kind(); got != "not_found" {
+		t.Errorf("Kind() = %q", got)
+	}
+	if got := pub.T(srcCtx); got != "that language isn't available" {
+		t.Errorf("T = %q", got)
+	}
+	if got := err.Error(); got != "i18n: unknown locale" {
+		t.Errorf("Error() = %q, logs must not change", got)
+	}
+	// No translator in ctx: the code text.
+	if got := pub.T(context.Background()); got != "that language isn't available" {
+		t.Errorf("T without a translator = %q", got)
+	}
+	// A translation set on the key shows in that locale.
+	must(tr.Set("ar", "errors.i18n.no_locale", "هذه اللغة غير متاحة"))
+	if got := pub.T(arCtx); got != "هذه اللغة غير متاحة" {
+		t.Errorf("translated T = %q", got)
+	}
+	// The Translator's own errors still wrap the variable, and still carry
+	// the code in their own (argument-bearing) key.
+	_, werr := tr.Cookie("fr")
+	if !errors.Is(werr, i18n.ErrUnknownLocale) || errors.Unwrap(werr) != i18n.ErrUnknownLocale {
+		t.Errorf("Cookie unknown: errors.Is/Unwrap broke: %v", werr)
+	}
+	if got := werr.(publicError).K(); got != "errors.i18n.unknown_locale" {
+		t.Errorf("wrapped error's key = %q", got)
+	}
+	// A nil translator in ctx and variadic arguments change nothing.
+	if got := pub.T(i18n.WithContext(context.Background(), nil, i18n.Locale{}), "x", 1); got != "that language isn't available" {
+		t.Errorf("T with a nil translator and args = %q", got)
+	}
+	// Through %w, errors.As finds the outermost public error: the
+	// Translator's own error (with the code) isn't shadowed by the variable.
+	var found publicError
+	if !errors.As(fmt.Errorf("wrap: %w", werr), &found) || found.K() != "errors.i18n.unknown_locale" {
+		t.Errorf("errors.As over a wrapped Translator error found %v", found)
+	}
+	found = nil
+	if !errors.As(fmt.Errorf("wrap: %w", i18n.ErrUnknownLocale), &found) || found.K() != "errors.i18n.no_locale" {
+		t.Errorf("errors.As over the wrapped variable found %v", found)
+	}
+	// A wrapping app error keeps it findable.
+	if !errors.Is(fmt.Errorf("page: %w", i18n.ErrUnknownLocale), i18n.ErrUnknownLocale) {
+		t.Error("errors.Is through %w")
+	}
+}
+
 func TestPublicErrors_CatalogMeta(t *testing.T) {
 	tr := openTestTranslator(t)
 	entries, err := tr.Search("en", i18n.Query{Prefix: "errors.i18n."})
@@ -266,6 +330,7 @@ func TestPublicErrors_CatalogMeta(t *testing.T) {
 		meta string
 	}{
 		"errors.i18n.format":         {"the translation's placeholders must match the original's: %s", `{"kind":"invalid","args":["string"]}`},
+		"errors.i18n.no_locale":      {"that language isn't available", `{"kind":"not_found","args":[]}`},
 		"errors.i18n.invalid_code":   {`"%s" isn't a valid locale code`, `{"kind":"invalid","args":["string"]}`},
 		"errors.i18n.locale_exists":  {"the locale %s already exists", `{"kind":"conflict","args":["string"]}`},
 		"errors.i18n.source_locale":  {"%s is the source locale, so it can't be deleted", `{"kind":"conflict","args":["string"]}`},
