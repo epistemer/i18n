@@ -256,3 +256,16 @@ is public itself, so an app that finds a locale missing returns it.
   journals store `acounting.gl.*` keys, typo included.
 - **Sketch:** a migration that moves a key's translations and edit records to a
   new key. The app runs it alongside its own data migration.
+
+### More ways to combine a label's arguments
+
+- **Why:** v0.6.0's `With` (amendment I3) ignores arguments passed to the
+  result's `T`. That's what every `Ter` that holds its arguments does, and no
+  caller passes more today. epistemer suggested three other modes on
+  2026-12-11: append, prepend, and default (the recorded arguments used only
+  when `T` gets none).
+- **Sketch:** methods next to `With`, such as `WithAppended`,
+  `WithPrepended` and `WithDefault`, plus package functions. Avoid
+  "Override", which already means a person's stored edit (D1). Adding them
+  breaks nothing.
+- **Trigger:** a caller that passes arguments to a bound label.

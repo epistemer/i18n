@@ -124,8 +124,18 @@ For a key in a locale, `T` shows the first of:
 Text is formatted with `fmt` only when arguments are passed. An argument
 that is itself a label (any `Ter`) is rendered in the same locale first, so
 `L10nHello.T(ctx, L10nServer)` translates both; use `%s` or `%v` for it.
-There's no
-plural support yet, so prefer texts whose grammar doesn't depend on a count.
+There's no plural support yet, so prefer texts whose grammar doesn't depend
+on a count.
+
+A component that takes a label can show a key that needs arguments:
+`With` records them, and the text renders when the component renders.
+
+```go
+components.Reply(w, r).Success(L10nReviewed.With(n))
+```
+
+For any other label, such as one from `L10n(path)`, use
+`i18n.With(label, args...)`.
 
 ## Editing
 
