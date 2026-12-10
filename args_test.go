@@ -13,7 +13,7 @@ import (
 
 // labelSetup loads a greeting that takes a label, a few labels, and ar next
 // to en, with every key translated into Arabic.
-func labelSetup(t testing.TB) (*Translator, func(name string) *key) {
+func labelSetup(t testing.TB) (*Translator, func(name string) *Translatable) {
 	r := release(
 		"hello", "Hello %s",
 		"server", "Server",
@@ -29,7 +29,7 @@ func labelSetup(t testing.TB) (*Translator, func(name string) *key) {
 	putOverride(t, tr, "ar", "failed", "فشل: %s")
 	putOverride(t, tr, "ar", "unreachable", "تعذر الوصول إلى %s")
 	putOverride(t, tr, "ar", "count", "%s: %d")
-	return tr, func(name string) *key { return &key{name: name, e: r.m[name]} }
+	return tr, func(name string) *Translatable { return &Translatable{name: name, e: r.m[name]} }
 }
 
 func TestArgs_LabelInLocale(t *testing.T) {
@@ -76,7 +76,7 @@ func TestArgs_Mixed(t *testing.T) {
 	if got := k("count").T(in(tr, "ar"), args...); got != "الخادم: 3" {
 		t.Errorf("mixed arguments: %q", got)
 	}
-	if _, ok := args[0].(*key); !ok {
+	if _, ok := args[0].(*Translatable); !ok {
 		t.Errorf("the caller's slice was modified: %#v", args[0])
 	}
 	if got := k("hello").T(in(tr, "ar"), StaticInt(7)); got != "مرحبا 7" {
@@ -282,4 +282,63 @@ wait:
 		t.Fatalf("nothing ran: %d reads, %d writes", reads.Load(), writes.Load())
 	}
 	t.Logf("%v: %d reads, %d writes", d, reads.Load(), writes.Load())
+}
+
+func TestWith(t *testing.T) {
+	tr, k := labelSetup(t)
+	count, server, hello := k("count"), k("server"), k("hello")
+
+	b := count.With(server, 3)
+	if got := b.T(in(tr, "ar")); got != "الخادم: 3" {
+		t.Errorf("ar: %q", got)
+	}
+	if got := b.T(in(tr, "en")); got != "Server: 3" {
+		t.Errorf("en: the label argument renders in the locale it renders in: %q", got)
+	}
+	if got := b.T(context.Background()); got != "Server: 3" {
+		t.Errorf("without a translator: %q", got)
+	}
+	if got := b.T(in(tr, "ar"), "ignored", 9); got != "الخادم: 3" {
+		t.Errorf("arguments given at render time are ignored: %q", got)
+	}
+	if _, ok := b.(Ker); ok {
+		t.Error("a bound label must not be a Ker: a flash would keep its key and drop its arguments")
+	}
+
+	args := []any{server, 3}
+	copied := count.With(args...)
+	args[1] = 99
+	if got := copied.T(in(tr, "en")); got != "Server: 3" {
+		t.Errorf("With copies its arguments: %q", got)
+	}
+
+	putOverride(t, tr, "ar", "hello", "مرحبا %d") // no longer fits "Hello %s"
+	if got := hello.With(server).T(in(tr, "ar")); got != "Hello الخادم" {
+		t.Errorf("a misfit override falls back to the code's text: %q", got)
+	}
+}
+
+func TestWith_AnyTer(t *testing.T) {
+	if With(nil, 1) != nil {
+		t.Error("With(nil) should be nil")
+	}
+	var missing *Translatable // a miss in a map[X]*Translatable
+	if missing.With(1) != nil || With(missing, 1) != nil {
+		t.Error("With of a nil *Translatable should be nil")
+	}
+	var nilFunc Tfunc
+	if With(nilFunc, 1) != nil {
+		t.Error("With of a nil Tfunc should be nil")
+	}
+	a, b := DynamicWrap("x").With(1), DynamicWrap("x").With(1)
+	if a == b {
+		t.Error("two bound values are distinct")
+	}
+	sum := Tfunc(func(_ context.Context, args ...any) string { return fmt.Sprint(args...) })
+	if got := With(sum, "a", 1).T(context.Background(), "ignored"); got != "a1" {
+		t.Errorf("With over a Tfunc: %q", got)
+	}
+	if got := DynamicWrap("never.seen").With(1).T(context.Background()); got != "never.seen" {
+		t.Errorf("an unknown key renders as itself: %q", got)
+	}
 }

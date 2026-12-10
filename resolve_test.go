@@ -23,7 +23,7 @@ func arabicSetup(t testing.TB) (*Translator, *registry) {
 
 func TestResolve_Order(t *testing.T) {
 	tr, r := arabicSetup(t)
-	k := &key{name: "k", e: r.m["k"]}
+	k := &Translatable{name: "k", e: r.m["k"]}
 	ctx := in(tr, "ar-EG")
 
 	if got := k.T(ctx); got != "Code text" {
@@ -78,7 +78,7 @@ func TestResolve_Orphan(t *testing.T) {
 
 func TestResolve_Formatting(t *testing.T) {
 	tr, r := arabicSetup(t)
-	n := &key{name: "n", e: r.m["n"]}
+	n := &Translatable{name: "n", e: r.m["n"]}
 	ctx := in(tr, "ar")
 
 	putOverride(t, tr, "ar", "n", "%s عناصر") // wrong verb
@@ -104,7 +104,7 @@ func TestResolve_Formatting(t *testing.T) {
 
 func TestResolve_WithoutTranslator(t *testing.T) {
 	r := release("k", "Code text")
-	k := &key{name: "k", e: r.m["k"]}
+	k := &Translatable{name: "k", e: r.m["k"]}
 	if got := k.T(context.Background()); got != "Code text" {
 		t.Errorf("got %q", got)
 	}
@@ -119,7 +119,7 @@ func TestResolve_WithoutTranslator(t *testing.T) {
 func TestResolve_BeforeLoad(t *testing.T) {
 	r := release("k", "Code text")
 	tr := newT(t, testDB(t), r)
-	if got := (&key{name: "k", e: r.m["k"]}).T(in(tr, "ar")); got != "Code text" {
+	if got := (&Translatable{name: "k", e: r.m["k"]}).T(in(tr, "ar")); got != "Code text" {
 		t.Errorf("before the first Load: %q", got)
 	}
 	if got := tr.Default().Code; got != "en" {
@@ -137,7 +137,7 @@ func TestResolve_ReadFailure(t *testing.T) {
 	mustLoad(t, tr)
 	db.Close()
 
-	k := &key{name: "k", e: r.m["k"]}
+	k := &Translatable{name: "k", e: r.m["k"]}
 	ctx := in(tr, "en")
 	for range 3 {
 		if got := k.T(ctx); got != "Code text" {
@@ -171,7 +171,7 @@ func TestCode(t *testing.T) {
 func TestResolve_ConcurrentWithLoad(t *testing.T) {
 	tr, r := arabicSetup(t)
 	putOverride(t, tr, "ar", "k", "عربي")
-	k := &key{name: "k", e: r.m["k"]}
+	k := &Translatable{name: "k", e: r.m["k"]}
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
@@ -209,11 +209,11 @@ func TestCatalogMetaOutlivesTransaction(t *testing.T) {
 	}
 }
 
-func benchSetup(b *testing.B) (*Translator, *key, context.Context) {
+func benchSetup(b *testing.B) (*Translator, *Translatable, context.Context) {
 	b.Helper()
 	tr, r := arabicSetup(b)
 	putOverride(b, tr, "ar", "k", "عربي")
-	return tr, &key{name: "k", e: r.m["k"]}, in(tr, "ar")
+	return tr, &Translatable{name: "k", e: r.m["k"]}, in(tr, "ar")
 }
 
 func BenchmarkT_OwnLocale(b *testing.B) {
@@ -227,7 +227,7 @@ func BenchmarkT_OwnLocale(b *testing.B) {
 func BenchmarkT_CodeText(b *testing.B) {
 	tr, k, _ := benchSetup(b)
 	ctx := in(tr, "ar-EG") // misses in ar-EG, hits in ar
-	k2 := &key{name: "n", e: tr.reg.m["n"]}
+	k2 := &Translatable{name: "n", e: tr.reg.m["n"]}
 	b.ReportAllocs()
 	for b.Loop() {
 		k2.T(ctx) // misses everywhere: three buckets, then the code's text

@@ -36,17 +36,17 @@ var reg = newRegistry()
 //
 // Call Key only in package-level variable initializers. After the first Load
 // it panics.
-func Key(key, text string, meta ...byte) TKer {
+func Key(key, text string, meta ...byte) *Translatable {
 	return reg.add(key, text, meta)
 }
 
-func (r *registry) add(k, text string, meta []byte) *key {
+func (r *registry) add(k, text string, meta []byte) *Translatable {
 	if r.frozen.Load() {
 		panic(fmt.Sprintf("i18n: Key(%q) called after Load; declare keys in package-level variables", k))
 	}
 	if k == "" {
 		r.problems = append(r.problems, fmt.Sprintf("empty key with text %q", text))
-		return &key{}
+		return &Translatable{}
 	}
 	if e, ok := r.m[k]; ok {
 		switch {
@@ -55,11 +55,11 @@ func (r *registry) add(k, text string, meta []byte) *key {
 		case !bytes.Equal(e.meta, meta):
 			r.problems = append(r.problems, fmt.Sprintf("key %q registered twice, with different meta", k))
 		}
-		return &key{name: k, e: e}
+		return &Translatable{name: k, e: e}
 	}
 	e := &entry{key: k, text: text, meta: bytes.Clone(meta), sig: parseSignature(text)}
 	r.m[k] = e
-	return &key{name: k, e: e}
+	return &Translatable{name: k, e: e}
 }
 
 // freeze stops further registration and reports every problem found while

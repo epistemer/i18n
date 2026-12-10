@@ -4,6 +4,47 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-11: `With`, amendment I3 (v0.6.0)
+
+- **Asked for by you:** a component that takes a `Ter` couldn't be given a
+  key whose text needs arguments, so code wrote
+  `Success(i18n.Static(L10nReviewed.T(ctx, n)))`. That pattern appears 8
+  times in the example app, and ui hand-wrote `pagerLabel` for the same job.
+- **Decided by you (2026-12-11):**
+  - `With` lives on what `Key` returns, which is now `*Translatable` (zp's
+    name), not in the `Ter` or `TKer` interfaces. Those are implemented in
+    errors, ui, handlers, auth and models, and would all have broken.
+  - It returns a `Ter`. A `TKer` would have let handlers' flash keep the key
+    and drop the arguments.
+  - One `With`, which ignores arguments given at render time. Your four
+    modes (append, prepend, override, default) are on the roadmap's Later
+    list until a caller needs one.
+- **Landed:** `Translatable` and its `With`, the package function
+  `With(t, args...)`, tests in two locales, a godoc example, amendment I3 in
+  interface §3.2 and §13, the README, the CHANGELOG and the `i18n` skill.
+  Every neozp module that requires i18n builds and vets against it (errors,
+  models, handlers, ui, auth, messages, the example app, cfgx's zp example),
+  and the example's `talks.go` compiles with `L10nReviewed.With(n)`.
+- **Reviewed:** not cross-family this time. Every Gemini tier and agy's
+  Orchestrator were in quota cooldown for about 70 hours, so the advisor
+  reviewed it. I fixed all three of its findings:
+  - The docs no longer say `With` binds arguments to a declared error:
+    `errors.Def` ignores its arguments, so `With` documents that it hands
+    the arguments to the wrapped `T`.
+  - A nil `*Translatable` (a map miss) now gives a nil `Ter` instead of one
+    that panics when it renders.
+  - The redirect path is verified, not just compiled. In an overlay test
+    in handlers, a bound label added in Arabic reads "أهلاً الطلب" on the
+    next request, and the English one reads "Welcome Order".
+
+  The test suites of errors, models, handlers and ui (32 packages) pass
+  against this branch.
+- **Next:** follow-ups in other repos. The example drops its 8
+  `i18n.Static(L10nX.T(…))` sites; ui replaces `pagerLabel`. Optionally,
+  handlers' flash learns to keep a bound message's key and arguments, so it
+  renders in the next page's locale.
+- **Waiting on you:** nothing.
+
 ## 2026-12-02: `ErrUnknownLocale` is public, amendment I2 (v0.5.0)
 
 - **Asked for by** Confab's finding F35: `Translator.Locale` reports a missing

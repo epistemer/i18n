@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.6.0 (2026-12-11)
+
+- **`With`** (interface §3.2, amendment I3): a label with its arguments
+  recorded, for components that take a `Ter`. `Success(L10nReviewed.With(n))`
+  replaces `Success(i18n.Static(L10nReviewed.T(ctx, n)))`. The text is looked
+  up and formatted when the component renders, so a label argument shows in
+  the visitor's locale.
+  - Arguments given to the result's `T` are ignored.
+  - The result is a `Ter` without `K`, so a flash renders it to text instead
+    of keeping a key without its arguments.
+- `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and
+  has the method `With`. The package function `With(t Ter, args ...any) Ter`
+  does the same for any other `Ter`, and gives nil for a nil one. Every neozp
+  module compiles unchanged. Outside neozp, one change can bite: a variable
+  inferred from `Key` now has the type `*Translatable`, so it can't be
+  reassigned another `TKer`.
+- `Ter` and `TKer` are unchanged.
+
 ## v0.5.0 (2026-12-02)
 
 - **`ErrUnknownLocale` is a public error** (interface §8.5, amendment I2,

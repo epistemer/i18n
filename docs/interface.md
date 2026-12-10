@@ -94,7 +94,7 @@ templ Title() {
 ```
 
 ```go
-func Key(key, text string, meta ...byte) TKer
+func Key(key, text string, meta ...byte) *Translatable // implements TKer; see §3.2 for With
 ```
 
 - `text` is the default in the source locale.
@@ -130,6 +130,46 @@ type Tfunc func(ctx context.Context, args ...any) string
 `Ter` is the label type for UI code: anything that renders a string in a
 context. Translated keys, static values and computed labels all implement it.
 
+#### A label with its arguments: `With` (amendment I3)
+
+```go
+type Translatable struct{ /* unexported */ } // what Key and DynamicWrap return
+func (k *Translatable) K() string
+func (k *Translatable) T(ctx context.Context, args ...any) string
+func (k *Translatable) With(args ...any) Ter
+
+func With(t Ter, args ...any) Ter // the same for any Ter; nil for a nil Ter
+```
+
+A component that takes a `Ter` can show a key whose text needs arguments:
+
+```go
+components.Reply(w, r).Success(L10nReviewed.With(n))
+```
+
+- **Rendering is deferred.** The text is looked up and formatted when the
+  returned `Ter` renders, by the rules of §5.1 and §5.2. A recorded argument
+  that is itself a `Ter` renders in the context the result renders in, so a
+  label argument shows in the visitor's locale. A translation that no longer
+  fits is skipped.
+- **The arguments are recorded once.** They're copied, so changing the
+  caller's slice afterwards has no effect. Arguments given to the result's
+  `T` are ignored, as every `Ter` that already holds its arguments does.
+  There's no validation and no panic at `With` time.
+- **`With` hands the recorded arguments to the wrapped `T`.** A `Ter` that
+  ignores its arguments (an `errors.Def`, a `Static`) still ignores them.
+- **A nil gives nil.** `With` of a nil `Ter`, or of a `Ter` that holds a nil
+  pointer or function (such as a miss in a `map[X]*Translatable`), is
+  nil, and so is `With` on a nil `*Translatable`.
+- **The result is a `Ter`, not a `TKer`.** Code that stores a label by its
+  key, such as a flash carried across a redirect, would keep the key and
+  lose the arguments. Without `K`, such code renders the result to text
+  instead.
+- **Not in the interfaces.** `Ter` and `TKer` don't gain `With`, because
+  types outside i18n implement them. `With` lives on the handle `Key`
+  returns, and the package function covers every other `Ter`: `L10n(path)`
+  or an enum's `Label()`.
+
 ### 3.3 Adapters
 
 ```go
@@ -150,7 +190,7 @@ func StaticOptionalFloat64(f *float64, fmt byte, prec, bitSize int, none string)
 var NoneString = " - "
 
 func Dynamic(key string) Ter     // T(ctx, key) at render time
-func DynamicWrap(key string) TKer // a handle for a key known only at runtime
+func DynamicWrap(key string) *Translatable // a handle for a key known only at runtime
 ```
 
 `Dynamic` and `DynamicWrap` look up a key by name when the name is only known at
@@ -660,6 +700,7 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-11-14 | **Label arguments** (§5.2). An argument that implements `Ter` is rendered with the same context before the text is formatted, so a label passed as an argument shows in the request's locale instead of a struct dump; with no translator, its code text. Arguments render before `T` opens its read transaction and the text is formatted after it, because a nested bbolt read transaction in one goroutine can deadlock behind a waiting writer. Fit rules unchanged. Asked for by the errors package (its interface §9), which doesn't depend on it. Proposed by Claude, approved by epistemer on 2026-11-14. In effect from v0.3.0 |
 | 2026-11-24 | **Public errors** (§8.5, D11). Confab's finding F29: `/admin/translations/xx` answered 500 "something went wrong", and a translation that dropped a `%d` was refused without saying why. Every error the `Translator` returns implements `TKer` and `Kind() string`, with a key under `errors.i18n.`, a detail argument and a kind; the variables, `errors.Is` and `Error()` are unchanged. The kind needs errors' amendment E1 (`KindOf` reads `Kind() string`), because i18n can't import errors. Direction by epistemer ("I1 yes, structurally", 2026-11-24); the details proposed by Claude and locked by epistemer as drafted on 2026-11-24 (all six errors, a detail argument each, the §8.5 table), relayed through the Confab session. Clarified by Claude from the pre-merge review: `ErrFormat`'s argument falls back to the code's text when that text can't be parsed. In effect from v0.4.0 |
 | 2026-12-02 | **Amendment I2** (neozp D13, F35). `ErrUnknownLocale` is public itself: it implements `TKer` and `Kind() string` with the key `errors.i18n.no_locale` (no argument, `that language isn't available`, `not_found`), so an app that finds a locale missing returns the variable and `errors.T` shows it in the person's language and an API writer maps it to 404. `Translator.Locale` keeps `(Locale, bool)`; `errors.Is`, `errors.Unwrap` and every `Error()` are unchanged. The key is permanent. |
+| 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.6.0 |
 
 ---
 

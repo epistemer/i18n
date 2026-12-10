@@ -111,3 +111,19 @@ func ExampleTranslator_Middleware() {
 	fmt.Println(rec.Body.String())
 	// Output: أهلاً
 }
+
+// With records a key's arguments, so a component that takes a Ter can show
+// a text that needs them. The text is looked up when the Ter renders.
+func ExampleTranslatable_With() {
+	tr, done := newTranslator()
+	defer done()
+	must(tr.CreateLocale(i18n.Locale{Code: "ar"}))
+	must(tr.Set("ar", "example.hello", "مرحباً يا %s!"))
+
+	greeting := L10nHello.With("Sara") // e.g. components.Reply(w, r).Success(greeting)
+	fmt.Println(greeting.T(i18n.WithContext(context.Background(), tr, tr.Source())))
+	fmt.Println(greeting.T(i18n.WithContext(context.Background(), tr, tr.Match("ar"))))
+	// Output:
+	// Hello, Sara!
+	// مرحباً يا Sara!
+}
