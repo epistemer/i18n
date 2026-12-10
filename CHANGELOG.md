@@ -12,8 +12,10 @@
     of keeping a key without its arguments.
 - `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and
   has the method `With`. The package function `With(t Ter, args ...any) Ter`
-  does the same for any other `Ter`. Existing code compiles unchanged: every
-  neozp module was built against it.
+  does the same for any other `Ter`, and gives nil for a nil one. Every neozp
+  module compiles unchanged. Outside neozp, one change can bite: a variable
+  inferred from `Key` now has the type `*Translatable`, so it can't be
+  reassigned another `TKer`.
 - `Ter` and `TKer` are unchanged.
 
 ## v0.5.0 (2026-12-02)

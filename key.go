@@ -30,26 +30,32 @@ func (k *Translatable) T(ctx context.Context, args ...any) string {
 // ignored. The result has no K: it is the key's text with arguments, not the
 // key.
 func (k *Translatable) With(args ...any) Ter {
-	return With(k, args...)
+	if k == nil {
+		return nil
+	}
+	return &bound{t: k, args: slices.Clone(args)}
 }
 
 // With returns a Ter that renders t with args, for any Ter: a label from
-// L10n(path), an error, an enum's Label. Arguments given to the returned
-// Ter's T are ignored, and the result has no K. With(nil, ...) is nil.
+// L10n(path), an enum's Label. It hands the recorded args to t's T, so a Ter
+// that ignores its arguments still ignores them. Arguments given to the
+// returned Ter's T are ignored, and the result has no K. With of nil, or of
+// a nil pointer or function held in a Ter, is nil.
 func With(t Ter, args ...any) Ter {
-	if t == nil {
+	if t == nil || isNil(t) {
 		return nil
 	}
-	return bound{t: t, args: slices.Clone(args)}
+	return &bound{t: t, args: slices.Clone(args)}
 }
 
-// bound is a Ter with its arguments recorded.
+// bound is a Ter with its arguments recorded. It's a pointer, so comparing
+// two Ters that hold one never panics on the slice.
 type bound struct {
 	t    Ter
 	args []any
 }
 
-func (b bound) T(ctx context.Context, _ ...any) string { return b.t.T(ctx, b.args...) }
+func (b *bound) T(ctx context.Context, _ ...any) string { return b.t.T(ctx, b.args...) }
 
 // Dynamic returns a Ter that looks key up when it renders, for a key whose
 // name is only known at runtime, such as one stored in the app's data. The key

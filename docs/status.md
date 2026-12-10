@@ -25,6 +25,20 @@ taken for you, what's next, and what's waiting on you. The terms are in
   Every neozp module that requires i18n builds and vets against it (errors,
   models, handlers, ui, auth, messages, the example app, cfgx's zp example),
   and the example's `talks.go` compiles with `L10nReviewed.With(n)`.
+- **Reviewed:** not cross-family this time. Every Gemini tier and agy's
+  Orchestrator were in quota cooldown for about 70 hours, so the advisor
+  reviewed it. I fixed all three of its findings:
+  - The docs no longer say `With` binds arguments to a declared error:
+    `errors.Def` ignores its arguments, so `With` documents that it hands
+    the arguments to the wrapped `T`.
+  - A nil `*Translatable` (a map miss) now gives a nil `Ter` instead of one
+    that panics when it renders.
+  - The redirect path is verified, not just compiled. In an overlay test
+    in handlers, a bound label added in Arabic reads "أهلاً الطلب" on the
+    next request, and the English one reads "Welcome Order".
+
+  The test suites of errors, models, handlers and ui (32 packages) pass
+  against this branch.
 - **Next:** follow-ups in other repos. The example drops its 8
   `i18n.Static(L10nX.T(…))` sites; ui replaces `pagerLabel`. Optionally,
   handlers' flash learns to keep a bound message's key and arguments, so it

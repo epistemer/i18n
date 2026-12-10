@@ -322,6 +322,18 @@ func TestWith_AnyTer(t *testing.T) {
 	if With(nil, 1) != nil {
 		t.Error("With(nil) should be nil")
 	}
+	var missing *Translatable // a miss in a map[X]*Translatable
+	if missing.With(1) != nil || With(missing, 1) != nil {
+		t.Error("With of a nil *Translatable should be nil")
+	}
+	var nilFunc Tfunc
+	if With(nilFunc, 1) != nil {
+		t.Error("With of a nil Tfunc should be nil")
+	}
+	a, b := DynamicWrap("x").With(1), DynamicWrap("x").With(1)
+	if a == b {
+		t.Error("two bound values are distinct")
+	}
 	sum := Tfunc(func(_ context.Context, args ...any) string { return fmt.Sprint(args...) })
 	if got := With(sum, "a", 1).T(context.Background(), "ignored"); got != "a1" {
 		t.Errorf("With over a Tfunc: %q", got)
