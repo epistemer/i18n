@@ -4,6 +4,19 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-16: project skills for Claude and Gemini (docs and CI only)
+
+- **Asked by you:** "Add skills to the repos" (2026-12-16): the neozp skills
+  lived only in `~/.claude/skills` on one computer, so cloud sessions and agy
+  never loaded them.
+- **Landed:** `.claude/skills/i18n/SKILL.md`, brought up to this repository's
+  current release, plus neozp's design rules (`.claude/skills/neozp/`,
+  vendored from epistemer/neozp); identical copies in `.agents/skills/` for
+  agy; `GEMINI.md`; a Skills section in `CLAUDE.md`; a `Skills` CI job that
+  fails when the copies differ.
+- **Next:** update the skill in the same pull request as any public API
+  change.
+
 ## 2026-12-02: `ErrUnknownLocale` is public, amendment I2 (v0.5.0)
 
 - **Asked for by** Confab's finding F35: `Translator.Locale` reports a missing
