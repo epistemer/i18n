@@ -301,5 +301,5 @@ This file lives in i18n's repository at `.claude/skills/i18n/SKILL.md`
 (https://github.com/epistemer/i18n), with an identical copy for agy at
 `.agents/skills/i18n/SKILL.md`. When the public API changes, update this file
 in the same pull request, bump the "Written for" line, and copy it over the
-`.agents` copy; CI fails when the copies differ. Apps such as zaynpay vendor
+`.agents` copy; CI fails when the copies differ. Apps vendor
 it with neozp's `tools/skills/sync`.
