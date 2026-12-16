@@ -18,6 +18,8 @@ newer, read the repo's CHANGELOG.md for changes since then. The source is
 `https://github.com/epistemer/i18n`. docs/interface.md is the full contract, and
 [reference.md](reference.md) lists every identifier.
 
+Release tags this skill is written for: `v0.5.0`, `i18nschema/v0.1.0`.
+
 This file covers the model, the workflow, the rules and the gotchas.
 
 ## The model in five lines
