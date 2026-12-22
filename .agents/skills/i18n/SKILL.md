@@ -138,6 +138,19 @@ and its translations stay behind under the old name.
   The result has no `K()`, so a flash renders it to text instead of keeping
   a key without its arguments. For an error with arguments, use the errors
   package's `Def1`–`Def3` `With`.
+- **Keys known only at runtime** (stored in data): `i18n.Dynamic(name)` or
+  `i18n.DynamicWrap(name)`. The key must still be registered with `Key`
+  somewhere, or it's neither editable nor protected from `Prune`. Text that
+  people create as data (a category's name) is not a translation key.
+
+## Locales
+
+- The **source** locale is the language of the code's texts. It's passed to
+  `New`, its code never changes, and it can't be deleted.
+- The **default** locale is what visitors get when nothing else matches. It
+  comes from config (`I18nDefaultLocale()`); `""` means the source. It's per
+  deployment, and it's Mutable through cfgx.
+- Codes are BCP 47, canonicalized on the way in (`AR-eg` → `ar-EG`).
 - The middleware's order: the locale cookie (`i18n-language`), then
   `Accept-Language` unless `IgnoreAcceptLanguage()`, then the default. Use
   `IgnoreAcceptLanguage` where the deployment's choice must beat the browser,
