@@ -4,6 +4,19 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-22: no Arabic written in the repository
+
+- **Asked by you:** no Arabic letter in the code, and the English written
+  beside one goes with it (2026-12-22).
+- **Landed:** 97 lines. Tests take their text in Arabic letters from
+  `internal/testtext`, which makes it from another text and keeps the
+  formatting verbs. The README, the package's examples and the skill show a
+  French translation; the README's output is from a real run.
+- **How it got in:** each test that needed a second language wrote some by
+  hand, and nothing looked for it. neozp's `tools/agents/check` gets that
+  check once every package is clean.
+- No change to the exported API.
+
 ## 2026-12-22: offered locales, issue 18 (v0.6.0)
 
 - **Asked for in** [issue 18](https://github.com/epistemer/i18n/issues/18): a

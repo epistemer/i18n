@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/epistemer/i18n"
+	"github.com/epistemer/i18n/internal/testtext"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -38,7 +39,7 @@ func openTestTranslator(t *testing.T) *i18n.Translator {
 
 func TestPublicErrors_AllSix(t *testing.T) {
 	tr := openTestTranslator(t)
-	must(tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية"}))
+	must(tr.CreateLocale(i18n.Locale{Code: "ar"}))
 	ctx := i18n.WithContext(context.Background(), tr, tr.Source())
 
 	tests := []struct {
@@ -215,12 +216,12 @@ func TestPublicErrors_CallSites(t *testing.T) {
 
 func TestPublicErrors_TranslatedAndFormatVerbs(t *testing.T) {
 	tr := openTestTranslator(t)
-	must(tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية"}))
+	must(tr.CreateLocale(i18n.Locale{Code: "ar"}))
 
-	must(tr.Set("ar", "errors.i18n.unknown_locale", "لا توجد لغة بالرمز %s"))
+	must(tr.Set("ar", "errors.i18n.unknown_locale", testtext.Arabic("no locale with code")+" %s"))
 	_, err := tr.Cookie("fr")
 	arCtx := i18n.WithContext(context.Background(), tr, tr.Match("ar"))
-	if got := err.(i18n.Ter).T(arCtx); got != "لا توجد لغة بالرمز fr" {
+	if got := err.(i18n.Ter).T(arCtx); got != testtext.Arabic("no locale with code")+" fr" {
 		t.Errorf("translated ErrUnknownLocale = %q", got)
 	}
 
@@ -261,7 +262,7 @@ func TestPublicErrors_BareVariablesNotTer(t *testing.T) {
 // language, as a not_found.
 func TestPublicErrors_UnknownLocaleVariable(t *testing.T) {
 	tr := openTestTranslator(t)
-	must(tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية"}))
+	must(tr.CreateLocale(i18n.Locale{Code: "ar"}))
 	srcCtx := i18n.WithContext(context.Background(), tr, tr.Source())
 	arCtx := i18n.WithContext(context.Background(), tr, tr.Match("ar"))
 
@@ -287,8 +288,8 @@ func TestPublicErrors_UnknownLocaleVariable(t *testing.T) {
 		t.Errorf("T without a translator = %q", got)
 	}
 	// A translation set on the key shows in that locale.
-	must(tr.Set("ar", "errors.i18n.no_locale", "هذه اللغة غير متاحة"))
-	if got := pub.T(arCtx); got != "هذه اللغة غير متاحة" {
+	must(tr.Set("ar", "errors.i18n.no_locale", testtext.Arabic("no such language")))
+	if got := pub.T(arCtx); got != testtext.Arabic("no such language") {
 		t.Errorf("translated T = %q", got)
 	}
 	// The Translator's own errors still wrap the variable, and still carry

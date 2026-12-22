@@ -1,2 +1,2 @@
 {"domain": "labels/v1", "producer": "settings", "package": {"name": "settings", "dir": "internal/settings"},
- "labels": [{"key": "settings.\"odd\" key", "text": "Say \"hi\"\\n and 50% — مرحبا\ttab", "path": "a\\b", "var": "L10nOdd"}]}
+ "labels": [{"key": "settings.\"odd\" key", "text": "Say \"hi\"\\n and 50% — olé\ttab", "path": "a\\b", "var": "L10nOdd"}]}
