@@ -3,6 +3,7 @@ package i18n
 import (
 	"context"
 	"fmt"
+	"github.com/epistemer/i18n/internal/testtext"
 	"os"
 	"strings"
 	"sync"
@@ -24,10 +25,10 @@ func labelSetup(t testing.TB) (*Translator, func(name string) *Translatable) {
 	tr := newT(t, testDB(t), r)
 	mustLoad(t, tr)
 	addLocale(t, tr, "ar")
-	putOverride(t, tr, "ar", "hello", "مرحبا %s")
-	putOverride(t, tr, "ar", "server", "الخادم")
-	putOverride(t, tr, "ar", "failed", "فشل: %s")
-	putOverride(t, tr, "ar", "unreachable", "تعذر الوصول إلى %s")
+	putOverride(t, tr, "ar", "hello", testtext.Arabic("hello")+" %s")
+	putOverride(t, tr, "ar", "server", testtext.Arabic("server"))
+	putOverride(t, tr, "ar", "failed", testtext.Arabic("failed")+": %s")
+	putOverride(t, tr, "ar", "unreachable", testtext.Arabic("cannot reach")+" %s")
 	putOverride(t, tr, "ar", "count", "%s: %d")
 	return tr, func(name string) *Translatable { return &Translatable{name: name, e: r.m[name]} }
 }
@@ -36,13 +37,13 @@ func TestArgs_LabelInLocale(t *testing.T) {
 	tr, k := labelSetup(t)
 	hello, server := k("hello"), k("server")
 
-	if got := hello.T(in(tr, "ar"), server); got != "مرحبا الخادم" {
+	if got := hello.T(in(tr, "ar"), server); got != testtext.Arabic("hello server") {
 		t.Errorf("a label argument renders in the request's locale: %q", got)
 	}
 	if got := hello.T(in(tr, "en"), server); got != "Hello Server" {
 		t.Errorf("source locale: %q", got)
 	}
-	if got := T(in(tr, "ar"), "hello", DynamicWrap("server")); got != "مرحبا الخادم" {
+	if got := T(in(tr, "ar"), "hello", DynamicWrap("server")); got != testtext.Arabic("hello server") {
 		t.Errorf("T by name with a DynamicWrap argument: %q", got)
 	}
 }
@@ -62,7 +63,7 @@ func TestArgs_Nested(t *testing.T) {
 		return unreachable.T(ctx, server)
 	})
 
-	if got := failed.T(in(tr, "ar"), reason); got != "فشل: تعذر الوصول إلى الخادم" {
+	if got := failed.T(in(tr, "ar"), reason); got != testtext.Arabic("failed: cannot reach server") {
 		t.Errorf("nested labels in the locale: %q", got)
 	}
 	if got := failed.T(context.Background(), reason); got != "Failed: Cannot reach Server" {
@@ -73,13 +74,13 @@ func TestArgs_Nested(t *testing.T) {
 func TestArgs_Mixed(t *testing.T) {
 	tr, k := labelSetup(t)
 	args := []any{k("server"), 3}
-	if got := k("count").T(in(tr, "ar"), args...); got != "الخادم: 3" {
+	if got := k("count").T(in(tr, "ar"), args...); got != testtext.Arabic("server")+": 3" {
 		t.Errorf("mixed arguments: %q", got)
 	}
 	if _, ok := args[0].(*Translatable); !ok {
 		t.Errorf("the caller's slice was modified: %#v", args[0])
 	}
-	if got := k("hello").T(in(tr, "ar"), StaticInt(7)); got != "مرحبا 7" {
+	if got := k("hello").T(in(tr, "ar"), StaticInt(7)); got != testtext.Arabic("hello")+" 7" {
 		t.Errorf("a Static adapter: %q", got)
 	}
 }
@@ -148,7 +149,7 @@ func TestArgs_OutsideTransaction(t *testing.T) {
 				if err := <-errc; err != nil {
 					t.Fatal(err)
 				}
-				if got != "مرحبا written" {
+				if got != testtext.Arabic("hello")+" written" {
 					t.Errorf("got %q", got)
 				}
 			case <-time.After(30 * time.Second):
@@ -182,8 +183,8 @@ func TestArgs_Stress(t *testing.T) {
 
 	// Every text a writer can leave, per key: the reader accepts any
 	// combination, and nothing else.
-	servers := []string{"الخادم", "الخادم ٢", "Server"}
-	reasons := []string{"تعذر الوصول إلى %s", "لا يمكن الوصول إلى %s"}
+	servers := []string{testtext.Arabic("server"), testtext.Arabic("server two"), "Server"}
+	reasons := []string{testtext.Arabic("cannot reach") + " %s", testtext.Arabic("unable to reach") + " %s"}
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	var writes, reads atomic.Int64
@@ -202,11 +203,11 @@ func TestArgs_Stress(t *testing.T) {
 				var err error
 				switch (i + w) % 5 {
 				case 0:
-					err = tr.Set("ar", "server", "الخادم ٢")
+					err = tr.Set("ar", "server", testtext.Arabic("server two"))
 				case 1:
 					_, err = tr.Reset("ar", "server")
 				case 2:
-					err = tr.Set("ar", "server", "الخادم")
+					err = tr.Set("ar", "server", testtext.Arabic("server"))
 				case 3:
 					err = tr.Set("ar", "unreachable", reasons[i/5%2])
 				case 4:
@@ -241,7 +242,7 @@ func TestArgs_Stress(t *testing.T) {
 				ok := false
 				for _, r := range reasons {
 					for _, s := range servers {
-						if got == "فشل: "+fmt.Sprintf(r, s) {
+						if got == testtext.Arabic("failed")+": "+fmt.Sprintf(r, s) {
 							ok = true
 						}
 					}

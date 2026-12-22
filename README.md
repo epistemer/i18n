@@ -71,13 +71,13 @@ func main() {
 	}
 
 	// Translations are usually typed by people in an admin page. This seeds
-	// Arabic once, when the locale is first created, so later edits survive
+	// French once, when the locale is first created, so later edits survive
 	// restarts.
-	err = tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية", RTL: true})
+	err = tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Français"})
 	switch {
 	case err == nil:
-		for key, text := range map[string]string{"home.welcome": "أهلاً", "home.hello": "مرحباً يا %s!"} {
-			if err := tr.Set("ar", key, text); err != nil {
+		for key, text := range map[string]string{"home.welcome": "Bienvenue", "home.hello": "Bonjour, %s !"} {
+			if err := tr.Set("fr", key, text); err != nil {
 				log.Fatal(err)
 			}
 		}
@@ -98,12 +98,12 @@ $ go run . &
 $ curl localhost:8080
 Welcome
 Hello, Sara!
-$ curl -H "Accept-Language: ar-EG,ar;q=0.9" localhost:8080
-أهلاً
-مرحباً يا Sara!
+$ curl -H "Accept-Language: fr-CA,fr;q=0.9" localhost:8080
+Bienvenue
+Bonjour, Sara !
 ```
 
-`ar-EG` matched the `ar` locale through its base language. The middleware
+`fr-CA` matched the `fr` locale through its base language. The middleware
 tries the locale cookie first (`SetCookie` writes it for a language picker, which is a POST form: a
 GET never changes state, [neozp D9](https://github.com/epistemer/neozp/blob/main/docs/decisions.md);
 ui's `layout.LocaleMenu` is one),

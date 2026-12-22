@@ -44,7 +44,7 @@ func main() {
 // configured default locale is missing.
 func Setup(s *settings.Serve) (*i18n.Translator, error) {
 	tr := i18n.New(s.Store().DB(), English, s, i18n.WithLogger(slog.Default()))
-	if err := tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية", FlagCode: "eg", RTL: true}); err != nil && !errors.Is(err, i18n.ErrLocaleExists) {
+	if err := tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Français", FlagCode: "fr"}); err != nil && !errors.Is(err, i18n.ErrLocaleExists) {
 		return nil, err
 	}
 	if err := tr.Load(); err != nil {

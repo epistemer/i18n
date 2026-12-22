@@ -9,9 +9,23 @@ taken for you, what's next, and what's waiting on you. The terms are in
 - **Landed:** main merged into pull request 16, which had waited since
   2026-12-11; the `i18n` skill now covers `With`; and the version is v0.7.0,
   because offered locales took v0.6.0. The code of `With` didn't change.
-- **Next:** the review by the other model family, which the entry of
-  2026-12-11 below still owed, then the release.
+- **Reviewed** by the other model family on 2026-12-22, which the entry of
+  2026-12-11 below still owed: no findings.
+- **Next:** the release.
 - **Waiting on you:** nothing.
+
+## 2026-12-22: no Arabic written in the repository
+
+- **Asked by you:** no Arabic letter in the code, and the English written
+  beside one goes with it (2026-12-22).
+- **Landed:** 97 lines. Tests take their text in Arabic letters from
+  `internal/testtext`, which makes it from another text and keeps the
+  formatting verbs. The README, the package's examples and the skill show a
+  French translation; the README's output is from a real run.
+- **How it got in:** each test that needed a second language wrote some by
+  hand, and nothing looked for it. neozp's `tools/agents/check` gets that
+  check once every package is clean.
+- No change to the exported API.
 
 ## 2026-12-22: offered locales, issue 18 (v0.6.0)
 

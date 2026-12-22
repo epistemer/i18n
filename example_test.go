@@ -45,14 +45,14 @@ func newTranslator() (*i18n.Translator, func()) {
 func Example() {
 	tr, done := newTranslator()
 	defer done()
-	must(tr.CreateLocale(i18n.Locale{Code: "ar", NativeName: "العربية", RTL: true}))
-	must(tr.Set("ar", "example.welcome", "أهلاً"))
+	must(tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Français"}))
+	must(tr.Set("fr", "example.welcome", "Bienvenue"))
 
-	ctx := i18n.WithContext(context.Background(), tr, tr.Match("ar"))
+	ctx := i18n.WithContext(context.Background(), tr, tr.Match("fr"))
 	fmt.Println(L10nWelcome.T(ctx))
 	fmt.Println(L10nHello.T(ctx, "Sara")) // not translated yet: the code's text
 	// Output:
-	// أهلاً
+	// Bienvenue
 	// Hello, Sara!
 }
 
@@ -114,18 +114,18 @@ func ExampleTranslator_Reset() {
 func ExampleTranslator_Middleware() {
 	tr, done := newTranslator()
 	defer done()
-	must(tr.CreateLocale(i18n.Locale{Code: "ar"}))
-	must(tr.Set("ar", "example.welcome", "أهلاً"))
+	must(tr.CreateLocale(i18n.Locale{Code: "fr"}))
+	must(tr.Set("fr", "example.welcome", "Bienvenue"))
 
 	h := tr.Middleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, L10nWelcome.T(r.Context()))
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("Accept-Language", "ar-EG, en;q=0.5")
+	req.Header.Set("Accept-Language", "fr-CA, en;q=0.5")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	fmt.Println(rec.Body.String())
-	// Output: أهلاً
+	// Output: Bienvenue
 }
 
 // With records a key's arguments, so a component that takes a Ter can show

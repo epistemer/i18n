@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/epistemer/i18n/internal/storepb"
+	"github.com/epistemer/i18n/internal/testtext"
 	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
@@ -100,7 +101,7 @@ func TestLoad_Warnings(t *testing.T) {
 	mustLoad(t, newT(t, db, release("n", "%d items")))
 	setup := newT(t, db, release("n", "%d items"))
 	addLocale(t, setup, "ar")
-	putOverride(t, setup, "ar", "n", "%d عناصر")
+	putOverride(t, setup, "ar", "n", "%d "+testtext.Arabic("items"))
 
 	logs := &logRecorder{}
 	// The code changes the verbs; the Arabic override no longer fits.
