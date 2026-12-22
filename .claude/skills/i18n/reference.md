@@ -1,6 +1,6 @@
-# i18n v0.6.0 reference
+# i18n v0.7.0 reference
 
-What v0.6.0 added is marked so.
+What v0.6.0 and v0.7.0 added is marked so.
 
 `go doc github.com/epistemer/i18n <Name>` has the authoritative text. Package
 `i18n` unless noted.
@@ -9,14 +9,16 @@ What v0.6.0 added is marked so.
 
 | Identifier | Signature | Notes |
 |---|---|---|
-| `Key` | `func Key(key, text string, meta ...byte) TKer` | Package-level only; panics after `Load` |
+| `Key` | `func Key(key, text string, meta ...byte) *Translatable` | Package-level only; panics after `Load`. Returned a `TKer` before v0.7.0 |
 | `Ter` | `interface{ T(ctx context.Context, args ...any) string }` | The UI's label type |
 | `Ker` | `interface{ K() string }` | |
 | `TKer` | `interface{ Ter; Ker }` | What `Key` and `DynamicWrap` return |
+| `*Translatable` (v0.7.0) | implements `TKer`; `With(args ...any) Ter` | A key with its arguments recorded, for a component that takes a `Ter`. The result ignores arguments given to its `T` and has no `K`; `With` of a nil one is nil |
+| `With` (v0.7.0) | `func With(t Ter, args ...any) Ter` | The same for any `Ter`; nil for a nil one |
 | `Tfunc` | `func(ctx context.Context, args ...any) string` | Adapts a function to `Ter` |
 | `T` | `func T(ctx context.Context, key string, args ...any) string` | A key by name. Any `Ter` among `args` renders in the same context first (v0.3.0) |
 | `Dynamic` | `func Dynamic(key string) Ter` | Looks the key up at render time |
-| `DynamicWrap` | `func DynamicWrap(name string) TKer` | A handle for a runtime name |
+| `DynamicWrap` | `func DynamicWrap(name string) *Translatable` | A handle for a runtime name |
 
 ## Static adapters (never translated)
 

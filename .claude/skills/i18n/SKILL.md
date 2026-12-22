@@ -5,8 +5,9 @@ description: How to use i18n (github.com/epistemer/i18n), the neozp framework's 
 
 # Using i18n
 
-Written for **i18n v0.6.0** (2026-12-22), which adds `SetOffered`, `Offered` and
-`ErrDefaultLocale` (interface §6.4). v0.5.0 makes `ErrUnknownLocale` public itself
+Written for **i18n v0.7.0** (2026-12-22), which adds `With`, a label with its
+arguments recorded (interface §3.2, amendment I3). v0.6.0 added `SetOffered`,
+`Offered` and `ErrDefaultLocale` (§6.4). v0.5.0 makes `ErrUnknownLocale` public itself
 (interface §8.5, amendment I2): an app that finds a locale missing returns it. v0.4.0 makes the `Translator`'s
 errors public (interface §8.5): with errors v0.2.0 they show to people with
 a kind. v0.3.1 only renamed the internal
@@ -19,7 +20,7 @@ newer, read the repo's CHANGELOG.md for changes since then. The source is
 `https://github.com/epistemer/i18n`. docs/interface.md is the full contract, and
 [reference.md](reference.md) lists every identifier.
 
-Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `i18nschema/v0.1.0`.
+Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `i18nschema/v0.1.0`.
 
 This file covers the model, the workflow, the rules and the gotchas.
 
@@ -131,11 +132,13 @@ and its translations stay behind under the old name.
   string. Wrap data that isn't translated with `i18n.Static(s)`,
   `StaticInt(n)`, `StaticDate(t)` and the like. Use `StaticStringer` for
   `decimal.Decimal`.
-- **A key that needs arguments, given to a component:** wrap the render
-  in `i18n.Tfunc`, so it happens when the component renders, in the
-  visitor's locale: `Success(i18n.Tfunc(func(ctx context.Context, _ ...any)
-  string { return L10nReviewed.T(ctx, n) }))`. Never
+- **A key that needs arguments, given to a component:** record them with
+  `With` (v0.7.0): `Success(L10nReviewed.With(n))`. The text is looked up and
+  formatted when the component renders, in the visitor's locale, and
+  arguments given to the result's `T` are ignored. For any other `Ter`, such
+  as an enum's label, `i18n.With(t, n)` does the same. Never
   `Success(i18n.Static(L10nReviewed.T(ctx, n)))`, which renders too early.
+  Before v0.7.0, wrap the render in an `i18n.Tfunc`.
   The result has no `K()`, so a flash renders it to text instead of keeping
   a key without its arguments. For an error with arguments, use the errors
   package's `Def1`–`Def3` `With`.
