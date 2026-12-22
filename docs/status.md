@@ -4,7 +4,7 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
-## 2026-12-22: offered locales, issue 18 (next release)
+## 2026-12-22: offered locales, issue 18 (v0.6.0)
 
 - **Asked for in** [issue 18](https://github.com/epistemer/i18n/issues/18): a
   shop's staff translate a new language over a few days, and visitors got it

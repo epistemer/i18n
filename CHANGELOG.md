@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.6.0 (2026-12-22)
 
 - **Offered locales** (interface §6.4, issue #18): a locale can exist, with
   its texts, before visitors get it.

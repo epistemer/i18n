@@ -1,6 +1,6 @@
-# i18n v0.5.0 reference
+# i18n v0.6.0 reference
 
-Rows marked "next release" are on `main` and not in v0.5.0.
+What v0.6.0 added is marked so.
 
 `go doc github.com/epistemer/i18n <Name>` has the authoritative text. Package
 `i18n` unless noted.
@@ -65,14 +65,14 @@ type Locale struct {
 |---|---|---|
 | `Source` | `() Locale` | |
 | `Default` | `() Locale` | Falls back to the source |
-| `Match` | `(code string) Locale` | Exact, base language, default; among offered locales (next release) |
+| `Match` | `(code string) Locale` | Exact, base language, default; among offered locales (v0.6.0) |
 | `Locales` | `() []Locale` | Sorted; the source is always present |
 | `Locale` | `(code string) (Locale, bool)` | |
 | `CreateLocale` | `(l Locale) error` | `ErrInvalidCode`, `ErrLocaleExists` |
 | `UpdateLocale` | `(l Locale) error` | `ErrInvalidCode`, `ErrUnknownLocale` |
 | `DeleteLocale` | `(code string) error` | `ErrInvalidCode`, `ErrSourceLocale`, `ErrUnknownLocale` |
-| `Offered` (next release) | `() []Locale` | What visitors are given: the default first, then sorted by code. For a picker |
-| `SetOffered` (next release) | `(code string, on bool) error` | `ErrUnknownLocale` (an invalid code too), `ErrDefaultLocale` for the default with `false` |
+| `Offered` (v0.6.0) | `() []Locale` | What visitors are given: the default first, then sorted by code. For a picker |
+| `SetOffered` (v0.6.0) | `(code string, on bool) error` | `ErrUnknownLocale` (an invalid code too), `ErrDefaultLocale` for the default with `false` |
 
 ## HTTP
 
@@ -81,7 +81,7 @@ type Locale struct {
 | `Middleware` | `(opts ...MiddlewareOption) func(http.Handler) http.Handler` | Cookie → `Accept-Language` → default; one read per request; sets `Vary: Accept-Language` when the header takes part |
 | `IgnoreAcceptLanguage` | `func IgnoreAcceptLanguage() MiddlewareOption` | |
 | `ParseAcceptLanguage` | `(header string) Locale` | For header values only |
-| `Cookie` | `(code string) (*http.Cookie, error)` | One year, `Path=/`, `SameSite=Lax`, not `Secure`, readable by scripts (set `Secure`/`Domain` before writing it on HTTPS); `ErrUnknownLocale`, also for a locale that isn't offered (next release) |
+| `Cookie` | `(code string) (*http.Cookie, error)` | One year, `Path=/`, `SameSite=Lax`, not `Secure`, readable by scripts (set `Secure`/`Domain` before writing it on HTTPS); `ErrUnknownLocale`, also for a locale that isn't offered (v0.6.0) |
 | `SetCookie` | `(w http.ResponseWriter, code string) error` | |
 | `ClearCookie` | `(w http.ResponseWriter)` | |
 
@@ -118,7 +118,7 @@ type Entry struct {
 ## Errors
 
 `ErrInvalidCode`, `ErrUnknownLocale`, `ErrLocaleExists`, `ErrSourceLocale`,
-`ErrUnknownKey`, `ErrFormat`, and `ErrDefaultLocale` (next release). Returned
+`ErrUnknownKey`, `ErrFormat`, and `ErrDefaultLocale` (v0.6.0). Returned
 errors wrap them with details, so compare with `errors.Is`.
 
 Since v0.4.0 every returned error is public (interface §8.5). It
@@ -135,7 +135,7 @@ kind `not_found`, with no argument.
 | `ErrUnknownLocale` | `errors.i18n.unknown_locale` | `there's no locale with the code %s` | `not_found` |
 | `ErrLocaleExists` | `errors.i18n.locale_exists` | `the locale %s already exists` | `conflict` |
 | `ErrSourceLocale` | `errors.i18n.source_locale` | `%s is the source locale, so it can't be deleted` | `conflict` |
-| `ErrDefaultLocale` (next release) | `errors.i18n.default_locale` | `%s is the default locale, so visitors are always given it` | `conflict` |
+| `ErrDefaultLocale` (v0.6.0) | `errors.i18n.default_locale` | `%s is the default locale, so visitors are always given it` | `conflict` |
 | `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | `not_found` |
 | `ErrFormat` | `errors.i18n.format` | `the translation's placeholders must match the original's: %s` (the code text's verbs) | `invalid` |
 

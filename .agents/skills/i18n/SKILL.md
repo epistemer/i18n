@@ -5,9 +5,8 @@ description: How to use i18n (github.com/epistemer/i18n), the neozp framework's 
 
 # Using i18n
 
-Written for **i18n v0.5.0** (2026-12-02), plus what the next release adds:
-`SetOffered`, `Offered` and `ErrDefaultLocale` (interface §6.4), marked "next
-release" below. v0.5.0 makes `ErrUnknownLocale` public itself
+Written for **i18n v0.6.0** (2026-12-22), which adds `SetOffered`, `Offered` and
+`ErrDefaultLocale` (interface §6.4). v0.5.0 makes `ErrUnknownLocale` public itself
 (interface §8.5, amendment I2): an app that finds a locale missing returns it. v0.4.0 makes the `Translator`'s
 errors public (interface §8.5): with errors v0.2.0 they show to people with
 a kind. v0.3.1 only renamed the internal
@@ -20,7 +19,7 @@ newer, read the repo's CHANGELOG.md for changes since then. The source is
 `https://github.com/epistemer/i18n`. docs/interface.md is the full contract, and
 [reference.md](reference.md) lists every identifier.
 
-Release tags this skill is written for: `v0.5.0`, `i18nschema/v0.1.0`.
+Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `i18nschema/v0.1.0`.
 
 This file covers the model, the workflow, the rules and the gotchas.
 
@@ -152,7 +151,7 @@ and its translations stay behind under the old name.
 - The **default** locale is what visitors get when nothing else matches. It
   comes from config (`I18nDefaultLocale()`); `""` means the source. It's per
   deployment, and it's Mutable through cfgx.
-- **Offered** (next release): a locale can exist without visitors getting it.
+- **Offered** (v0.6.0): a locale can exist without visitors getting it.
   `tr.SetOffered(code, false)` holds it back while staff translate it, and
   `tr.SetOffered(code, true)` gives it to visitors on the next request. A new
   locale is offered, so call it right after `CreateLocale`.
@@ -174,7 +173,7 @@ and its translations stay behind under the old name.
   `IgnoreAcceptLanguage` where the deployment's choice must beat the browser,
   typically a dashboard.
 - A locale picker lists `i18n.FromContext(ctx).Offered()`, the default first
-  (next release; `i18n.Codes(ctx)` before it, which lists every locale,
+  (v0.6.0; `i18n.Codes(ctx)` before it, which lists every locale,
   offered or not). `FromContext` is nil without a translator.
 - The picker is a POST form (a GET never changes state, neozp D9; ui's
   `layout.LocaleMenu` is one), whose handler calls `tr.SetCookie(w, code)`
@@ -234,7 +233,7 @@ see.
 | Show its error | `errors.T(ctx, err)` and `errors.KindOf(err).Status()` (github.com/epistemer/errors v0.2.0): e.g. 404 "there's no locale with the code xx", 400 "the translation's placeholders must match the original's: %d" |
 | Undo an edit | `shown, err := tr.Reset(code, key)` returns the text that now shows |
 | Manage locales | `CreateLocale`, `UpdateLocale`, `DeleteLocale` (deleting drops its edits) |
-| Hold a language back from visitors until it's translated (next release) | `SetOffered(code, false)`, later `SetOffered(code, true)` (`ErrUnknownLocale`, `ErrDefaultLocale`); compare `Locales()` with `Offered()` to show which are held back |
+| Hold a language back from visitors until it's translated (v0.6.0) | `SetOffered(code, false)`, later `SetOffered(code, true)` (`ErrUnknownLocale`, `ErrDefaultLocale`); compare `Locales()` with `Offered()` to show which are held back |
 | Clean up removed keys | `tr.Orphans()` previews; `tr.Prune()` deletes them and their edits |
 
 `Entry` gives the key, the text shown, the source text, whether this locale
