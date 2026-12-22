@@ -39,7 +39,7 @@ func main() {
 	}
 }
 
-// Setup makes sure the example's Arabic locale exists, then loads the
+// Setup makes sure the example's French locale exists, then loads the
 // translations. Creating the locale first keeps Load from warning that a
 // configured default locale is missing.
 func Setup(s *settings.Serve) (*i18n.Translator, error) {

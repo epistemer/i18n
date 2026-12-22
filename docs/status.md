@@ -23,8 +23,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   formatting verbs. The README, the package's examples and the skill show a
   French translation; the README's output is from a real run.
 - **How it got in:** each test that needed a second language wrote some by
-  hand, and nothing looked for it. neozp's `tools/agents/check` gets that
-  check once every package is clean.
+  hand, and nothing looked for it. neozp's `tools/agents/check` has that
+  check now.
 - No change to the exported API.
 
 ## 2026-12-22: offered locales, issue 18 (v0.6.0)
