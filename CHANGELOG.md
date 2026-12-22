@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **Offered locales** (interface §6.4, issue #18): a locale can exist, with
+  its texts, before visitors get it.
+  - `Translator.SetOffered(code, on)` says whether visitors are given a
+    locale. A new one is offered, as before. `Translator.Offered()` lists the
+    locales that are, the default first, for a language picker.
+  - `Middleware`, `Match` and `ParseAcceptLanguage` choose among offered
+    locales only, and `Cookie` and `SetCookie` refuse the others with
+    `ErrUnknownLocale`. `Locales`, `Locale`, `Codes`, `Set`, `Search` and the
+    rest see every locale, and texts still fall back to a base language or a
+    source that isn't offered.
+  - The default locale is always offered, whatever the configuration makes the
+    default. `SetOffered(code, false)` for it gives the new
+    `ErrDefaultLocale`, public like the other errors (key
+    `errors.i18n.default_locale`, kind `conflict`).
+- With nobody calling `SetOffered`, nothing changes. The store's layout
+  version doesn't either: v0.5.0's files offer every locale, and v0.5.0 opens
+  a file with marks, but it ignores them and offers every locale.
+
 ## v0.5.0 (2026-12-02)
 
 - **`ErrUnknownLocale` is a public error** (interface §8.5, amendment I2,

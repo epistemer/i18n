@@ -5,7 +5,9 @@ description: How to use i18n (github.com/epistemer/i18n), the neozp framework's 
 
 # Using i18n
 
-Written for **i18n v0.5.0** (2026-12-02). v0.5.0 makes `ErrUnknownLocale` public itself
+Written for **i18n v0.5.0** (2026-12-02), plus what the next release adds:
+`SetOffered`, `Offered` and `ErrDefaultLocale` (interface §6.4), marked "next
+release" below. v0.5.0 makes `ErrUnknownLocale` public itself
 (interface §8.5, amendment I2): an app that finds a locale missing returns it. v0.4.0 makes the `Translator`'s
 errors public (interface §8.5): with errors v0.2.0 they show to people with
 a kind. v0.3.1 only renamed the internal
@@ -150,21 +152,40 @@ and its translations stay behind under the old name.
 - The **default** locale is what visitors get when nothing else matches. It
   comes from config (`I18nDefaultLocale()`); `""` means the source. It's per
   deployment, and it's Mutable through cfgx.
+- **Offered** (next release): a locale can exist without visitors getting it.
+  `tr.SetOffered(code, false)` holds it back while staff translate it, and
+  `tr.SetOffered(code, true)` gives it to visitors on the next request. A new
+  locale is offered, so call it right after `CreateLocale`.
+  - For visitors it's missing: the middleware, `Match` and
+    `ParseAcceptLanguage` pass it over, and `Cookie` and `SetCookie` give
+    `ErrUnknownLocale`. Don't write your own `Accept-Language` negotiation or
+    keep your own list.
+  - For staff it's a locale like any other: `Locales`, `Locale`, `Codes(ctx)`,
+    `Set`, `Reset` and `Search` see it. To show a page in it, use
+    `i18n.WithContext(ctx, tr, l)` with the `l` from `tr.Locale(code)`.
+  - Texts resolve as always: an offered `fr-CA` falls back to an `fr` that
+    isn't offered.
+  - The default locale is always offered. `SetOffered(code, false)` for it is
+    `ErrDefaultLocale` (`conflict`), and a locale that becomes the default
+    counts as offered while it is.
 - Codes are BCP 47, canonicalized on the way in (`AR-eg` → `ar-EG`).
 - The middleware's order: the locale cookie (`i18n-language`), then
   `Accept-Language` unless `IgnoreAcceptLanguage()`, then the default. Use
   `IgnoreAcceptLanguage` where the deployment's choice must beat the browser,
   typically a dashboard.
-- A locale picker is a POST form (a GET never changes state, neozp D9;
-  ui's `layout.LocaleMenu` is one), whose handler calls `tr.SetCookie(w, code)` (`ErrUnknownLocale` for a code
-  that isn't a locale), and `tr.ClearCookie(w)` to go back to the browser's
-  choice. The cookie isn't `Secure` and is readable by scripts: on HTTPS,
+- A locale picker lists `i18n.FromContext(ctx).Offered()`, the default first
+  (next release; `i18n.Codes(ctx)` before it, which lists every locale,
+  offered or not). `FromContext` is nil without a translator.
+- The picker is a POST form (a GET never changes state, neozp D9; ui's
+  `layout.LocaleMenu` is one), whose handler calls `tr.SetCookie(w, code)`
+  (`ErrUnknownLocale` for a code that isn't an offered locale), and
+  `tr.ClearCookie(w)` to go back to the browser's choice. The cookie isn't `Secure` and is readable by scripts: on HTTPS,
   take `c, err := tr.Cookie(code)`, set `c.Secure = true` (and `Domain` if
   needed), then `http.SetCookie(w, c)`, and clear it with the same
   attributes.
 - `i18n.Code(ctx)` returns the request's `Locale` value. Use `.RTL` for
   `<html dir>` and `.Code` for `<html lang>`. `i18n.Codes(ctx)` lists every
-  locale for a picker.
+  locale, for pages staff translate on.
 
 ## Generated labels (genx)
 
@@ -198,8 +219,8 @@ ctx = i18n.WithContext(ctx, tr, tr.Match(merchant.RegistrationLocale))
 subject := L10nAcceptedSubject.T(ctx)
 ```
 
-`Match` tries the exact code, then its base language, then the default. Use
-`ParseAcceptLanguage` only for a real header value. With no translator in the
+`Match` tries the exact code, then its base language, then the default, among
+offered locales. Use `ParseAcceptLanguage` only for a real header value. With no translator in the
 context, `T` returns the code's text, which is what tests and early startup
 see.
 
@@ -213,6 +234,7 @@ see.
 | Show its error | `errors.T(ctx, err)` and `errors.KindOf(err).Status()` (github.com/epistemer/errors v0.2.0): e.g. 404 "there's no locale with the code xx", 400 "the translation's placeholders must match the original's: %d" |
 | Undo an edit | `shown, err := tr.Reset(code, key)` returns the text that now shows |
 | Manage locales | `CreateLocale`, `UpdateLocale`, `DeleteLocale` (deleting drops its edits) |
+| Hold a language back from visitors until it's translated (next release) | `SetOffered(code, false)`, later `SetOffered(code, true)` (`ErrUnknownLocale`, `ErrDefaultLocale`); compare `Locales()` with `Offered()` to show which are held back |
 | Clean up removed keys | `tr.Orphans()` previews; `tr.Prune()` deletes them and their edits |
 
 `Entry` gives the key, the text shown, the source text, whether this locale
@@ -270,7 +292,7 @@ ctx := i18ntest.Context(t, tr, "ar") // derived from t.Context()
   github.com/epistemer/errors: `errors.T(ctx, err)` for the message,
   `errors.KindOf(err)` for the status (`not_found` for an unknown locale or
   key, `invalid` for a bad code or a misfit, `conflict` for an existing or
-  the source locale). Before errors v0.2.0, `KindOf` gives 500. Don't map
+  the source locale, and for holding back the default). Before errors v0.2.0, `KindOf` gives 500. Don't map
   them by hand. `Error()` is unchanged, and `errors.Is(err, i18n.ErrX)`
   works as before. A bare `i18n.ErrX` that you return yourself isn't
   public, with one exception (v0.5.0, I2): **`i18n.ErrUnknownLocale` is public
@@ -278,7 +300,7 @@ ctx := i18ntest.Context(t, tr, "ar") // derived from t.Context()
   `not_found`, no argument). When `tr.Locale(code)` reports false, return it
   (or wrap it with `%w`): `errors.T` shows it in the person's language and an
   API writer maps it to 404. Don't declare your own error for it. The other
-  five bare variables stay `Unknown`.
+  bare variables stay `Unknown`.
 - **Other errors aren't translated by this library.** That's
   github.com/epistemer/errors (its own skill). An error passed as an
   argument renders here only if it's itself a `Ter`. A wrapped one

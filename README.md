@@ -107,7 +107,8 @@ $ curl -H "Accept-Language: ar-EG,ar;q=0.9" localhost:8080
 tries the locale cookie first (`SetCookie` writes it for a language picker, which is a POST form: a
 GET never changes state, [neozp D9](https://github.com/epistemer/neozp/blob/main/docs/decisions.md);
 ui's `layout.LocaleMenu` is one),
-then `Accept-Language`, then the configured default.
+then `Accept-Language`, then the configured default. It gives visitors only
+the languages that are offered to them (see [Editing](#editing)).
 
 ## How text is chosen
 
@@ -134,6 +135,9 @@ An admin page is built on a few calls:
   they were edited, and what an edit was based on.
 - `Set` and `Reset` change one key.
 - `CreateLocale`, `UpdateLocale` and `DeleteLocale` manage locales.
+- `SetOffered(code, false)` holds a new language back while it's being
+  translated: staff see and edit it, and visitors don't get it. A language
+  picker lists `Offered()`.
 - `Orphans` and `Prune` clean up keys the code no longer has.
 
 Who may edit, and the page itself, are up to the app.
