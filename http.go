@@ -25,8 +25,8 @@ func IgnoreAcceptLanguage() MiddlewareOption {
 
 // Middleware picks each request's locale and attaches it, with t, to the
 // request's context (interface §7). The order: the locale cookie, then the
-// Accept-Language header unless ignored, then Default(). It reads the store
-// once per request.
+// Accept-Language header unless ignored, then Default(). A locale that isn't
+// offered (SetOffered) counts as missing. It reads the store once per request.
 func (t *Translator) Middleware(opts ...MiddlewareOption) func(http.Handler) http.Handler {
 	var o middlewareOptions
 	for _, opt := range opts {
@@ -53,7 +53,7 @@ func (t *Translator) requestLocale(r *http.Request, o middlewareOptions) (Locale
 	err := t.db.View(func(tx *bolt.Tx) error {
 		if c, err := r.Cookie(t.cookie); err == nil {
 			if code, err := canonical(c.Value); err == nil {
-				if found, ok := t.localeTx(tx, code); ok {
+				if found, ok := t.offeredTx(tx, code); ok {
 					l = found
 					return nil
 				}
@@ -79,15 +79,15 @@ func (t *Translator) requestLocale(r *http.Request, o middlewareOptions) (Locale
 	return l, negotiated
 }
 
-// acceptTx finds the best existing locale for an Accept-Language header:
+// acceptTx finds the best offered locale for an Accept-Language header:
 // each tag in order of preference, first exactly, then by its base language.
 func (t *Translator) acceptTx(tx *bolt.Tx, header string) (Locale, bool) {
 	for _, tag := range acceptLanguage(header) {
-		if l, ok := t.localeTx(tx, tag); ok {
+		if l, ok := t.offeredTx(tx, tag); ok {
 			return l, true
 		}
 		if base := baseLanguage(tag); base != "" {
-			if l, ok := t.localeTx(tx, base); ok {
+			if l, ok := t.offeredTx(tx, base); ok {
 				return l, true
 			}
 		}
@@ -98,9 +98,16 @@ func (t *Translator) acceptTx(tx *bolt.Tx, header string) (Locale, bool) {
 // Cookie returns the cookie that records a visitor's chosen locale: one year,
 // Path=/, SameSite=Lax, readable by scripts. Set Domain or Secure on it
 // before writing it if the app needs them.
-// Errors: ErrUnknownLocale.
+// Errors: ErrUnknownLocale, also for a locale that isn't offered.
 func (t *Translator) Cookie(code string) (*http.Cookie, error) {
-	l, ok := t.Locale(code)
+	var l Locale
+	var ok bool
+	if canon, err := canonical(code); err == nil {
+		_ = t.db.View(func(tx *bolt.Tx) error {
+			l, ok = t.offeredTx(tx, canon)
+			return nil
+		})
+	}
 	if !ok {
 		return nil, unknownLocaleError(code)
 	}
@@ -114,7 +121,7 @@ func (t *Translator) Cookie(code string) (*http.Cookie, error) {
 }
 
 // SetCookie writes Cookie(code) to w.
-// Errors: ErrUnknownLocale.
+// Errors: ErrUnknownLocale, also for a locale that isn't offered.
 func (t *Translator) SetCookie(w http.ResponseWriter, code string) error {
 	c, err := t.Cookie(code)
 	if err != nil {
