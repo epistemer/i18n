@@ -1,0 +1,142 @@
+# i18n v0.5.0 reference
+
+`go doc github.com/epistemer/i18n <Name>` has the authoritative text. Package
+`i18n` unless noted.
+
+## Keys and labels
+
+| Identifier | Signature | Notes |
+|---|---|---|
+| `Key` | `func Key(key, text string, meta ...byte) TKer` | Package-level only; panics after `Load` |
+| `Ter` | `interface{ T(ctx context.Context, args ...any) string }` | The UI's label type |
+| `Ker` | `interface{ K() string }` | |
+| `TKer` | `interface{ Ter; Ker }` | What `Key` and `DynamicWrap` return |
+| `Tfunc` | `func(ctx context.Context, args ...any) string` | Adapts a function to `Ter` |
+| `T` | `func T(ctx context.Context, key string, args ...any) string` | A key by name. Any `Ter` among `args` renders in the same context first (v0.3.0) |
+| `Dynamic` | `func Dynamic(key string) Ter` | Looks the key up at render time |
+| `DynamicWrap` | `func DynamicWrap(name string) TKer` | A handle for a runtime name |
+
+## Static adapters (never translated)
+
+`Static(string)`, `StaticOptional(*string)` (nil renders `NoneString`),
+`StaticInt(int)`, `StaticInt32`, `StaticInt64`,
+`StaticFloat64(f float64, fmt byte, prec, bitSize int)`, `StaticBool`,
+`StaticDate(time.Time)` (`2006-01-02`), `StaticStringer(fmt.Stringer)` (nil
+renders `NoneString`), `StaticOptionalInt(*int, none string)`,
+`StaticOptionalInt32`, `StaticOptionalInt64`,
+`StaticOptionalFloat64(f *float64, fmt byte, prec, bitSize int, none string)`.
+`var NoneString = " - "` is read at render time, so set it at startup.
+
+## Setup
+
+| Identifier | Signature | Notes |
+|---|---|---|
+| `New` | `func New(db *bbolt.DB, source Locale, cfg Config, opts ...Option) *Translator` | `db` must be open; never closed by the library. `cfg` may be nil |
+| `(*Translator).Load` | `func (t *Translator) Load() error` | Freezes the registry, syncs the catalog, marks orphans, logs misfits and a missing default |
+| `Config` | `interface{ I18nDefaultLocale() string }` | Satisfied by cfgx settings that use `i18nschema.Group()` |
+| `WithLogger` | `func WithLogger(l *slog.Logger) Option` | Default `slog.Default()` |
+| `WithBucket` | `func WithBucket(name string) Option` | Top-level bbolt bucket; default `"i18n"` |
+| `WithCookie` | `func WithCookie(name string) Option` | Locale cookie; default `"i18n-language"` |
+| `i18nschema.Group` | `func Group() *dsl.GroupDef` | Separate module. Key `i18n.default_locale`, Mutable; getter `I18nDefaultLocale()` |
+
+## Context
+
+| Identifier | Signature | Notes |
+|---|---|---|
+| `WithContext` | `func WithContext(ctx context.Context, t *Translator, l Locale) context.Context` | |
+| `FromContext` | `func FromContext(ctx context.Context) *Translator` | nil if none |
+| `Code` | `func Code(ctx context.Context) Locale` | `Locale{}` without a translator |
+| `Codes` | `func Codes(ctx context.Context) []Locale` | Every locale, sorted; nil without a translator |
+
+## Locales
+
+```go
+type Locale struct {
+	Code       string // canonical BCP 47
+	NativeName string
+	FlagCode   string // optional, for UIs
+	RTL        bool
+}
+```
+
+| Method | Signature | Errors |
+|---|---|---|
+| `Source` | `() Locale` | |
+| `Default` | `() Locale` | Falls back to the source |
+| `Match` | `(code string) Locale` | Exact, base language, default |
+| `Locales` | `() []Locale` | Sorted; the source is always present |
+| `Locale` | `(code string) (Locale, bool)` | |
+| `CreateLocale` | `(l Locale) error` | `ErrInvalidCode`, `ErrLocaleExists` |
+| `UpdateLocale` | `(l Locale) error` | `ErrInvalidCode`, `ErrUnknownLocale` |
+| `DeleteLocale` | `(code string) error` | `ErrInvalidCode`, `ErrSourceLocale`, `ErrUnknownLocale` |
+
+## HTTP
+
+| Method or function | Signature | Notes |
+|---|---|---|
+| `Middleware` | `(opts ...MiddlewareOption) func(http.Handler) http.Handler` | Cookie → `Accept-Language` → default; one read per request; sets `Vary: Accept-Language` when the header takes part |
+| `IgnoreAcceptLanguage` | `func IgnoreAcceptLanguage() MiddlewareOption` | |
+| `ParseAcceptLanguage` | `(header string) Locale` | For header values only |
+| `Cookie` | `(code string) (*http.Cookie, error)` | One year, `Path=/`, `SameSite=Lax`, not `Secure`, readable by scripts (set `Secure`/`Domain` before writing it on HTTPS); `ErrUnknownLocale` |
+| `SetCookie` | `(w http.ResponseWriter, code string) error` | |
+| `ClearCookie` | `(w http.ResponseWriter)` | |
+
+## Editing
+
+| Method | Signature | Errors and notes |
+|---|---|---|
+| `Set` | `(code, key, text string) error` | `ErrInvalidCode`, `ErrUnknownKey`, `ErrFormat`, `ErrUnknownLocale`. `""` is a valid override |
+| `Reset` | `(code, key string) (string, error)` | `ErrInvalidCode`, `ErrUnknownLocale`. Returns the text now shown |
+| `Search` | `(code string, q Query) ([]Entry, error)` | `ErrInvalidCode`, `ErrUnknownLocale`. Sorted by key; registered keys only; one read transaction |
+| `Orphans` | `() ([]string, error)` | Keys gone from the code |
+| `Prune` | `() ([]string, error)` | Deletes the orphans and all their overrides |
+
+```go
+type Query struct {
+	Prefix   string           // keys starting with this
+	Contains string           // case-insensitive, in the key, Text or Source
+	Match    func(Entry) bool // applied before Offset and Limit
+	Offset   int
+	Limit    int // 0 means no limit
+}
+
+type Entry struct {
+	Key      string
+	Text     string // what T shows in this locale, unformatted
+	Source   string // what T shows in the source locale
+	Override bool   // this locale has its own edit
+	Base     string // the source text the edit was based on
+	Misfit   bool   // the edit no longer fits the code's verbs
+	Meta     []byte
+}
+```
+
+## Errors
+
+`ErrInvalidCode`, `ErrUnknownLocale`, `ErrLocaleExists`, `ErrSourceLocale`,
+`ErrUnknownKey`, `ErrFormat`. Returned errors wrap them with details, so
+compare with `errors.Is`.
+
+Since v0.4.0 every returned error is public (interface §8.5). It
+implements `TKer` (`T` renders its key with its detail; `K` is the key) and
+`Kind() string`, which errors v0.2.0's `KindOf` reads. `Unwrap` returns the
+variable. The variables themselves aren't public, except `ErrUnknownLocale`
+(v0.5.0, amendment I2): an app that finds a locale missing returns it bare,
+and it shows as `errors.i18n.no_locale`, "that language isn't available",
+kind `not_found`, with no argument.
+
+| Variable | Key | Code text | Kind |
+|---|---|---|---|
+| `ErrInvalidCode` | `errors.i18n.invalid_code` | `"%s" isn't a valid locale code` | `invalid` |
+| `ErrUnknownLocale` | `errors.i18n.unknown_locale` | `there's no locale with the code %s` | `not_found` |
+| `ErrLocaleExists` | `errors.i18n.locale_exists` | `the locale %s already exists` | `conflict` |
+| `ErrSourceLocale` | `errors.i18n.source_locale` | `%s is the source locale, so it can't be deleted` | `conflict` |
+| `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | `not_found` |
+| `ErrFormat` | `errors.i18n.format` | `the translation's placeholders must match the original's: %s` (the code text's verbs) | `invalid` |
+
+## Tests (`i18ntest`)
+
+| Function | Signature |
+|---|---|
+| `New` | `func New(tb testing.TB, source i18n.Locale, opts ...i18n.Option) *i18n.Translator` |
+| `Context` | `func Context(tb testing.TB, t *i18n.Translator, code string) context.Context` |
