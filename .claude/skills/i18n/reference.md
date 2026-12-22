@@ -1,4 +1,4 @@
-# i18n v0.3.1 reference
+# i18n v0.5.0 reference
 
 `go doc github.com/epistemer/i18n <Name>` has the authoritative text. Package
 `i18n` unless noted.
@@ -7,26 +7,24 @@
 
 | Identifier | Signature | Notes |
 |---|---|---|
-| `Key` | `func Key(key, text string, meta ...byte) *Translatable` | Package-level only; panics after `Load` |
-| `Translatable` | `K() string`, `T(ctx, args...) string`, `With(args ...any) Ter` | What `Key` and `DynamicWrap` return; implements `TKer` |
-| `With` | `func With(t Ter, args ...any) Ter` | Records args for any `Ter`; args given to the result's `T` are ignored; no `K`; nil (or a nil pointer or func) gives nil |
+| `Key` | `func Key(key, text string, meta ...byte) TKer` | Package-level only; panics after `Load` |
 | `Ter` | `interface{ T(ctx context.Context, args ...any) string }` | The UI's label type |
 | `Ker` | `interface{ K() string }` | |
-| `TKer` | `interface{ Ter; Ker }` | Implemented by `*Translatable` |
+| `TKer` | `interface{ Ter; Ker }` | What `Key` and `DynamicWrap` return |
 | `Tfunc` | `func(ctx context.Context, args ...any) string` | Adapts a function to `Ter` |
 | `T` | `func T(ctx context.Context, key string, args ...any) string` | A key by name. Any `Ter` among `args` renders in the same context first (v0.3.0) |
 | `Dynamic` | `func Dynamic(key string) Ter` | Looks the key up at render time |
-| `DynamicWrap` | `func DynamicWrap(name string) *Translatable` | A handle for a runtime name |
+| `DynamicWrap` | `func DynamicWrap(name string) TKer` | A handle for a runtime name |
 
 ## Static adapters (never translated)
 
 `Static(string)`, `StaticOptional(*string)` (nil renders `NoneString`),
 `StaticInt(int)`, `StaticInt32`, `StaticInt64`,
-`StaticFloat64(f, fmt byte, prec, bitSize int)`, `StaticBool`,
+`StaticFloat64(f float64, fmt byte, prec, bitSize int)`, `StaticBool`,
 `StaticDate(time.Time)` (`2006-01-02`), `StaticStringer(fmt.Stringer)` (nil
 renders `NoneString`), `StaticOptionalInt(*int, none string)`,
 `StaticOptionalInt32`, `StaticOptionalInt64`,
-`StaticOptionalFloat64(*float64, fmt, prec, bitSize, none)`.
+`StaticOptionalFloat64(f *float64, fmt byte, prec, bitSize int, none string)`.
 `var NoneString = " - "` is read at render time, so set it at startup.
 
 ## Setup
@@ -79,7 +77,7 @@ type Locale struct {
 | `Middleware` | `(opts ...MiddlewareOption) func(http.Handler) http.Handler` | Cookie → `Accept-Language` → default; one read per request; sets `Vary: Accept-Language` when the header takes part |
 | `IgnoreAcceptLanguage` | `func IgnoreAcceptLanguage() MiddlewareOption` | |
 | `ParseAcceptLanguage` | `(header string) Locale` | For header values only |
-| `Cookie` | `(code string) (*http.Cookie, error)` | One year, `Path=/`, `SameSite=Lax`; `ErrUnknownLocale` |
+| `Cookie` | `(code string) (*http.Cookie, error)` | One year, `Path=/`, `SameSite=Lax`, not `Secure`, readable by scripts (set `Secure`/`Domain` before writing it on HTTPS); `ErrUnknownLocale` |
 | `SetCookie` | `(w http.ResponseWriter, code string) error` | |
 | `ClearCookie` | `(w http.ResponseWriter)` | |
 
@@ -88,8 +86,8 @@ type Locale struct {
 | Method | Signature | Errors and notes |
 |---|---|---|
 | `Set` | `(code, key, text string) error` | `ErrInvalidCode`, `ErrUnknownKey`, `ErrFormat`, `ErrUnknownLocale`. `""` is a valid override |
-| `Reset` | `(code, key string) (string, error)` | Returns the text now shown |
-| `Search` | `(code string, q Query) ([]Entry, error)` | Sorted by key; registered keys only; one read transaction |
+| `Reset` | `(code, key string) (string, error)` | `ErrInvalidCode`, `ErrUnknownLocale`. Returns the text now shown |
+| `Search` | `(code string, q Query) ([]Entry, error)` | `ErrInvalidCode`, `ErrUnknownLocale`. Sorted by key; registered keys only; one read transaction |
 | `Orphans` | `() ([]string, error)` | Keys gone from the code |
 | `Prune` | `() ([]string, error)` | Deletes the orphans and all their overrides |
 
@@ -122,7 +120,10 @@ compare with `errors.Is`.
 Since v0.4.0 every returned error is public (interface §8.5). It
 implements `TKer` (`T` renders its key with its detail; `K` is the key) and
 `Kind() string`, which errors v0.2.0's `KindOf` reads. `Unwrap` returns the
-variable. The variables themselves aren't public.
+variable. The variables themselves aren't public, except `ErrUnknownLocale`
+(v0.5.0, amendment I2): an app that finds a locale missing returns it bare,
+and it shows as `errors.i18n.no_locale`, "that language isn't available",
+kind `not_found`, with no argument.
 
 | Variable | Key | Code text | Kind |
 |---|---|---|---|

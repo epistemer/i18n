@@ -5,7 +5,7 @@ description: How to use i18n (github.com/epistemer/i18n), the neozp framework's 
 
 # Using i18n
 
-Written for **i18n v0.5.0** (2026-12-02) on main, plus `With` (amendment I3), which is in open pull request 16 for v0.6.0 and not yet released: until it merges, the `With` lines below describe what's coming. v0.6.0 adds `With` (amendment I3): `Key` returns `*i18n.Translatable`, and `L10nX.With(args...)` is a `Ter` with its arguments recorded. v0.5.0 makes `ErrUnknownLocale` public itself
+Written for **i18n v0.5.0** (2026-12-02). v0.5.0 makes `ErrUnknownLocale` public itself
 (interface §8.5, amendment I2): an app that finds a locale missing returns it. v0.4.0 makes the `Translator`'s
 errors public (interface §8.5): with errors v0.2.0 they show to people with
 a kind. v0.3.1 only renamed the internal
@@ -130,33 +130,14 @@ and its translations stay behind under the old name.
   string. Wrap data that isn't translated with `i18n.Static(s)`,
   `StaticInt(n)`, `StaticDate(t)` and the like. Use `StaticStringer` for
   `decimal.Decimal`.
-- **A key that needs arguments, given to a component: `L10nX.With(args...)`**
-  (v0.6.0, open pull request 16: not on main yet). Write `Success(L10nReviewed.With(n))`, never
+- **A key that needs arguments, given to a component:** wrap the render
+  in `i18n.Tfunc`, so it happens when the component renders, in the
+  visitor's locale: `Success(i18n.Tfunc(func(ctx context.Context, _ ...any)
+  string { return L10nReviewed.T(ctx, n) }))`. Never
   `Success(i18n.Static(L10nReviewed.T(ctx, n)))`, which renders too early.
-  For a `Ter` that isn't a key handle (`L10n(path)`, an enum's `Label()`),
-  use `i18n.With(t, args...)`. It hands the recorded arguments to that
-  `Ter`'s `T`, so one that ignores arguments (an `errors.Def`) still does.
-  For an error with arguments, use the errors package's `Def1`–`Def3`
-  `With`. A nil handle, such as a map miss, gives a nil `Ter`.
-  - The text renders when the component renders, and a label argument shows
-    in the visitor's locale.
-  - Arguments passed to the result's `T` are ignored.
-  - The result has no `K()`, so a flash renders it to text instead of
-    keeping a key without its arguments.
-  - Don't write a one-off `Ter` type just to bind arguments.
-- **Keys known only at runtime** (stored in data): `i18n.Dynamic(name)` or
-  `i18n.DynamicWrap(name)`. The key must still be registered with `Key`
-  somewhere, or it's neither editable nor protected from `Prune`. Text that
-  people create as data (a category's name) is not a translation key.
-
-## Locales
-
-- The **source** locale is the language of the code's texts. It's passed to
-  `New`, its code never changes, and it can't be deleted.
-- The **default** locale is what visitors get when nothing else matches. It
-  comes from config (`I18nDefaultLocale()`); `""` means the source. It's per
-  deployment, and it's Mutable through cfgx.
-- Codes are BCP 47, canonicalized on the way in (`AR-eg` → `ar-EG`).
+  The result has no `K()`, so a flash renders it to text instead of keeping
+  a key without its arguments. For an error with arguments, use the errors
+  package's `Def1`–`Def3` `With`.
 - The middleware's order: the locale cookie (`i18n-language`), then
   `Accept-Language` unless `IgnoreAcceptLanguage()`, then the default. Use
   `IgnoreAcceptLanguage` where the deployment's choice must beat the browser,
@@ -164,7 +145,10 @@ and its translations stay behind under the old name.
 - A locale picker is a POST form (a GET never changes state, neozp D9;
   ui's `layout.LocaleMenu` is one), whose handler calls `tr.SetCookie(w, code)` (`ErrUnknownLocale` for a code
   that isn't a locale), and `tr.ClearCookie(w)` to go back to the browser's
-  choice.
+  choice. The cookie isn't `Secure` and is readable by scripts: on HTTPS,
+  take `c, err := tr.Cookie(code)`, set `c.Secure = true` (and `Domain` if
+  needed), then `http.SetCookie(w, c)`, and clear it with the same
+  attributes.
 - `i18n.Code(ctx)` returns the request's `Locale` value. Use `.RTL` for
   `<html dir>` and `.Code` for `<html lang>`. `i18n.Codes(ctx)` lists every
   locale for a picker.
@@ -212,7 +196,7 @@ see.
 |---|---|
 | List or search keys of a locale | `tr.Search(code, i18n.Query{Contains: q, Offset: o, Limit: n})` |
 | Global search over routes | `Query{Prefix: "route.", Match: func(e i18n.Entry) bool { /* decode e.Meta */ }}` |
-| Save an edit | `tr.Set(code, key, text)` (`ErrUnknownKey`, `ErrFormat`, `ErrUnknownLocale`) |
+| Save an edit | `tr.Set(code, key, text)` (`ErrInvalidCode`, `ErrUnknownKey`, `ErrFormat`, `ErrUnknownLocale`) |
 | Show its error | `errors.T(ctx, err)` and `errors.KindOf(err).Status()` (github.com/epistemer/errors v0.2.0): e.g. 404 "there's no locale with the code xx", 400 "the translation's placeholders must match the original's: %d" |
 | Undo an edit | `shown, err := tr.Reset(code, key)` returns the text that now shows |
 | Manage locales | `CreateLocale`, `UpdateLocale`, `DeleteLocale` (deleting drops its edits) |
@@ -301,7 +285,11 @@ brief.
 
 This file lives in i18n's repository at `.claude/skills/i18n/SKILL.md`
 (https://github.com/epistemer/i18n), with an identical copy for agy at
-`.agents/skills/i18n/SKILL.md`. When the public API changes, update this file
-in the same pull request, bump the "Written for" line, and copy it over the
-`.agents` copy; CI fails when the copies differ. Apps vendor
+`.agents/skills/i18n/SKILL.md`. When the exported API changes, update this file
+and [reference.md](reference.md) in the same pull request and copy both over
+the `.agents` copies. When you
+prepare a release, bump the "Written for" line and add the new tag to the
+line "Release tags this skill is written for:". CI (neozp's
+`tools/agents/check`) fails when the copies differ, when the API changed but
+this file didn't, and when a release or a pushed tag isn't on that line. Apps vendor
 it with neozp's `tools/skills/sync`.
