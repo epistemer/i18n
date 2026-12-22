@@ -24,6 +24,7 @@ var (
 	ErrUnknownLocale error = &publicSentinel{msg: "i18n: unknown locale", key: keyErrNoLocale}
 	ErrLocaleExists        = errors.New("i18n: locale already exists")
 	ErrSourceLocale        = errors.New("i18n: the source locale can't be deleted")
+	ErrDefaultLocale       = errors.New("i18n: the default locale is always offered")
 	ErrUnknownKey          = errors.New("i18n: unknown key")
 	ErrFormat              = errors.New("i18n: text doesn't fit the code's format verbs")
 )
@@ -34,6 +35,7 @@ var (
 	keyErrUnknownLocale = errKey("errors.i18n.unknown_locale", "there's no locale with the code %s", "not_found")
 	keyErrLocaleExists  = errKey("errors.i18n.locale_exists", "the locale %s already exists", "conflict")
 	keyErrSourceLocale  = errKey("errors.i18n.source_locale", "%s is the source locale, so it can't be deleted", "conflict")
+	keyErrDefaultLocale = errKey("errors.i18n.default_locale", "%s is the default locale, so visitors are always given it", "conflict")
 	keyErrUnknownKey    = errKey("errors.i18n.unknown_key", "there's no text with the key %s", "not_found")
 	keyErrFormat        = errKey("errors.i18n.format", "the translation's placeholders must match the original's: %s", "invalid")
 )
@@ -113,6 +115,10 @@ func localeExistsError(canon string) *pubError {
 
 func sourceLocaleError(canon string) *pubError {
 	return newDetailError(ErrSourceLocale, keyErrSourceLocale, canon)
+}
+
+func defaultLocaleError(canon string) *pubError {
+	return newDetailError(ErrDefaultLocale, keyErrDefaultLocale, canon)
 }
 
 func unknownKeyError(key string) *pubError {

@@ -4,6 +4,32 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-22: offered locales, issue 18 (v0.6.0)
+
+- **Asked for in** [issue 18](https://github.com/epistemer/i18n/issues/18): a
+  shop's staff translate a new language over a few days, and visitors got it
+  from the moment it was created.
+- **Decided by you:** the issue's API as written, `SetOffered` and `Offered`,
+  with `ErrDefaultLocale` for the default locale.
+- **Landed:** both methods; `Middleware`, `Match`, `ParseAcceptLanguage`,
+  `Cookie` and `SetCookie` go by them; interface §6.4 and the amendment log,
+  implementation §2.1, the README, the CHANGELOG (under "Unreleased") and the
+  `i18n` skill. The mark is a bucket of its own, `unoffered`, and the layout
+  version stays 1. Checked with v0.5.0's own code: a file it wrote reads as
+  all offered, it opens a file with marks, and its `UpdateLocale` keeps them.
+- **Decided for you:**
+  - The new error's key (`errors.i18n.default_locale`), text and kind
+    (`conflict`).
+  - `SetOffered` gives `ErrUnknownLocale` for an invalid code, because the
+    issue lists only two errors.
+  - `Codes(ctx)` still lists every locale: the issue leaves everything it
+    doesn't name as it was. So a language picker built on `Codes(ctx)`, as
+    this repository's skill used to suggest, shows a language that visitors
+    can't choose yet. Build it on `Offered()`.
+- **Next:** the review by the other model family, then the release. Pull
+  request 16 (`With`) plans v0.6.0, so no version is named here.
+- **Waiting on you:** nothing.
+
 ## 2026-12-16: project skills for Claude and Gemini (docs and CI only)
 
 - **Asked by you:** "Add skills to the repos" (2026-12-16): the neozp skills
