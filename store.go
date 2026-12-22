@@ -11,12 +11,19 @@ import (
 
 // The store's layout is in docs/implementation.md, section 2.
 var (
-	keyVersion = []byte("version")
-	bktLocales = []byte("locales")
-	bktCatalog = []byte("catalog")
+	keyVersion   = []byte("version")
+	bktLocales   = []byte("locales")
+	bktCatalog   = []byte("catalog")
+	bktUnoffered = []byte("unoffered")
 )
 
-// storeVersion is the layout this code reads and writes.
+// unofferedMark is the value of unoffered/<code>. Only its presence counts.
+var unofferedMark = []byte{1}
+
+// storeVersion is the layout this code reads and writes. The unoffered
+// bucket, added after v0.5.0, didn't change it: a store without the bucket
+// offers every locale, and a release that doesn't know the bucket ignores
+// it, while a higher version would keep that release from opening the store.
 const storeVersion = 1
 
 // bucketNames are the per-locale bucket names, computed once per code.
@@ -69,6 +76,25 @@ func (t *Translator) localeTx(tx *bolt.Tx, code string) (Locale, bool) {
 		}
 	}
 	return l, true
+}
+
+// offeredTx reads the record of a locale that visitors are given: one that
+// exists and is offered, which the default locale always is (interface §6.4).
+func (t *Translator) offeredTx(tx *bolt.Tx, code string) (Locale, bool) {
+	l, ok := t.localeTx(tx, code)
+	if !ok || (get(sub(t.top(tx), bktUnoffered), []byte(code)) != nil && code != t.defaultTx(tx).Code) {
+		return Locale{}, false
+	}
+	return l, true
+}
+
+// clearUnoffered removes a locale's mark, if it has one.
+func clearUnoffered(top *bolt.Bucket, code string) error {
+	marks := sub(top, bktUnoffered)
+	if marks == nil {
+		return nil
+	}
+	return marks.Delete([]byte(code))
 }
 
 // putLocale writes a locale's record and makes sure its buckets exist.
