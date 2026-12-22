@@ -42,15 +42,26 @@ file.
 |---------------|------|-------------|
 | `version` | value | schema version, a single byte, `1` |
 | `locales` | bucket | canonical code → `LocaleRecord` (protobuf) |
+| `unoffered` | bucket | canonical code → a single byte, `1`: the locale isn't offered to visitors. Created by the first `SetOffered(code, false)` |
 | `catalog` | bucket | key → `CatalogEntry` (protobuf): code text, meta, orphaned |
 | `t:<code>` | bucket per locale | key → override text, raw UTF-8 bytes |
 | `b:<code>` | bucket per locale | key → `Base` (protobuf): the source text the override was based on, and when it was set |
 
 - A locale exists exactly when its `t:<code>` bucket exists. `CreateLocale`
   creates `locales/<code>`, `t:<code>` and `b:<code>` in one transaction;
-  `DeleteLocale` removes all three.
+  `DeleteLocale` removes all three, and the locale's `unoffered` mark.
+- Only the presence of an `unoffered` mark counts, and the default locale is
+  offered whatever its mark says (interface §6.4). The bucket came after
+  v0.5.0 without a new `version`: a store from v0.5.0 has no such bucket, so
+  all its locales are offered, and v0.5.0 opens a store with marks and ignores
+  them (it offers every locale while it runs). That's also why the mark isn't
+  a field of `LocaleRecord`: an older release's `UpdateLocale` would write the
+  record back without it, and an unfinished language would be served after the
+  next upgrade. An older release's `DeleteLocale` leaves the mark behind, so
+  `CreateLocale` clears it too. The one case left is a locale that an older
+  release both deletes and creates again: it comes back not offered.
 - Codes hold only letters, digits and `-`, so the `t:` and `b:` prefixes can't
-  collide with `locales`, `catalog` or `version`.
+  collide with `locales`, `unoffered`, `catalog` or `version`.
 - Override text is raw so `T` never decodes a message. Everything read only by
   `Load` and the editor is protobuf, so fields can be added later (the
   needs-review state, for one).
@@ -265,7 +276,7 @@ scale.
 `ParseAcceptLanguage` splits on `,` and `;` and trims spaces around every part.
 It reads `q` (missing or invalid means 1, and `q=0` means "not acceptable" and
 drops the tag), ignores `*` and tags that aren't valid, and stable-sorts by `q`.
-For each tag it tries the exact code, then the base language, against existing
+For each tag it tries the exact code, then the base language, against offered
 locales. With no match, or an empty header, it returns `Default()`. The whole
 match uses one `View`.
 
@@ -273,7 +284,8 @@ match uses one `View`.
 
 The middleware resolves the locale in one `View` per request: cookie, then
 `Accept-Language` (unless ignored), then the configured default, checking that
-each candidate locale exists and reading its record. It sets
+each candidate locale exists and is offered (`offeredTx`) and reading its
+record. It sets
 `Vary: Accept-Language` whenever the header took part in the choice: no valid
 cookie, and `IgnoreAcceptLanguage` not set. That holds even when nothing
 matched and the default won, because a cache must not serve that default to a

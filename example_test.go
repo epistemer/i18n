@@ -56,6 +56,22 @@ func Example() {
 	// Hello, Sara!
 }
 
+// A new language stays with the staff who translate it until it's ready.
+func ExampleTranslator_SetOffered() {
+	tr, done := newTranslator()
+	defer done()
+	must(tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "French"}))
+	must(tr.SetOffered("fr", false))
+	must(tr.Set("fr", "example.welcome", "Bienvenue"))
+	fmt.Println(tr.Match("fr-CA").Code, len(tr.Offered())) // a visitor who wants French
+
+	must(tr.SetOffered("fr", true))
+	fmt.Println(tr.Match("fr-CA").Code, len(tr.Offered()))
+	// Output:
+	// en 1
+	// fr 2
+}
+
 // An edit to the source language beats the code too. That's what makes the
 // library a white-labeling mechanism. A translation must use the same format
 // verbs as the code's text.
@@ -117,13 +133,13 @@ func ExampleTranslator_Middleware() {
 func ExampleTranslatable_With() {
 	tr, done := newTranslator()
 	defer done()
-	must(tr.CreateLocale(i18n.Locale{Code: "ar"}))
-	must(tr.Set("ar", "example.hello", "مرحباً يا %s!"))
+	must(tr.CreateLocale(i18n.Locale{Code: "fr"}))
+	must(tr.Set("fr", "example.hello", "Bonjour, %s !"))
 
 	greeting := L10nHello.With("Sara") // e.g. components.Reply(w, r).Success(greeting)
 	fmt.Println(greeting.T(i18n.WithContext(context.Background(), tr, tr.Source())))
-	fmt.Println(greeting.T(i18n.WithContext(context.Background(), tr, tr.Match("ar"))))
+	fmt.Println(greeting.T(i18n.WithContext(context.Background(), tr, tr.Match("fr"))))
 	// Output:
 	// Hello, Sara!
-	// مرحباً يا Sara!
+	// Bonjour, Sara !
 }

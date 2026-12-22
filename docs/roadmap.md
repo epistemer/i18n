@@ -259,7 +259,7 @@ is public itself, so an app that finds a locale missing returns it.
 
 ### More ways to combine a label's arguments
 
-- **Why:** v0.6.0's `With` (amendment I3) ignores arguments passed to the
+- **Why:** v0.7.0's `With` (amendment I3) ignores arguments passed to the
   result's `T`. That's what every `Ter` that holds its arguments does, and no
   caller passes more today. epistemer suggested three other modes on
   2026-12-11: append, prepend, and default (the recorded arguments used only

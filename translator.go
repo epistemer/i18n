@@ -16,7 +16,9 @@ import (
 // i18nschema.Group.
 type Config interface {
 	// I18nDefaultLocale is the code of the locale visitors get when they
-	// haven't chosen one; "" means the source locale.
+	// haven't chosen one; "" means the source locale. The Translator calls
+	// it inside transactions on the store, so it must not start or wait for
+	// one. The getters cfgx generates don't.
 	I18nDefaultLocale() string
 }
 

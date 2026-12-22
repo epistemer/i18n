@@ -4,7 +4,56 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
-## 2026-12-11: `With`, amendment I3 (v0.6.0)
+## 2026-12-22: `With` brought up to date (v0.7.0)
+
+- **Landed:** main merged into pull request 16, which had waited since
+  2026-12-11; the `i18n` skill now covers `With`; and the version is v0.7.0,
+  because offered locales took v0.6.0. The code of `With` didn't change.
+- **Next:** the review by the other model family, which the entry of
+  2026-12-11 below still owed, then the release.
+- **Waiting on you:** nothing.
+
+## 2026-12-22: offered locales, issue 18 (v0.6.0)
+
+- **Asked for in** [issue 18](https://github.com/epistemer/i18n/issues/18): a
+  shop's staff translate a new language over a few days, and visitors got it
+  from the moment it was created.
+- **Decided by you:** the issue's API as written, `SetOffered` and `Offered`,
+  with `ErrDefaultLocale` for the default locale.
+- **Landed:** both methods; `Middleware`, `Match`, `ParseAcceptLanguage`,
+  `Cookie` and `SetCookie` go by them; interface §6.4 and the amendment log,
+  implementation §2.1, the README, the CHANGELOG (under "Unreleased") and the
+  `i18n` skill. The mark is a bucket of its own, `unoffered`, and the layout
+  version stays 1. Checked with v0.5.0's own code: a file it wrote reads as
+  all offered, it opens a file with marks, and its `UpdateLocale` keeps them.
+- **Decided for you:**
+  - The new error's key (`errors.i18n.default_locale`), text and kind
+    (`conflict`).
+  - `SetOffered` gives `ErrUnknownLocale` for an invalid code, because the
+    issue lists only two errors.
+  - `Codes(ctx)` still lists every locale: the issue leaves everything it
+    doesn't name as it was. So a language picker built on `Codes(ctx)`, as
+    this repository's skill used to suggest, shows a language that visitors
+    can't choose yet. Build it on `Offered()`.
+- **Next:** the review by the other model family, then the release. Pull
+  request 16 (`With`) plans v0.6.0, so no version is named here.
+- **Waiting on you:** nothing.
+
+## 2026-12-16: project skills for Claude and Gemini (docs and CI only)
+
+- **Asked by you:** "Add skills to the repos" (2026-12-16): the neozp skills
+  lived only in `~/.claude/skills` on one computer, so cloud sessions and agy
+  never loaded them.
+- **Landed:** `.claude/skills/i18n/SKILL.md`, brought up to this repository's
+  current release, plus neozp's design rules (`.claude/skills/neozp/`,
+  vendored from epistemer/neozp); identical copies in `.agents/skills/` for
+  agy; `AGENTS.md` with a Skills section, which `CLAUDE.md` and
+  `GEMINI.md` import; a `Skills` CI job running neozp's `tools/agents/check`
+  (copies identical, the skill changed with the API, release tags listed).
+- **Next:** update the skill in the same pull request as any public API
+  change.
+
+## 2026-12-11: `With`, amendment I3 (planned as v0.6.0)
 
 - **Asked for by you:** a component that takes a `Ter` couldn't be given a
   key whose text needs arguments, so code wrote
@@ -34,7 +83,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
   - A nil `*Translatable` (a map miss) now gives a nil `Ter` instead of one
     that panics when it renders.
   - The redirect path is verified, not just compiled. In an overlay test
-    in handlers, a bound label added in Arabic reads "أهلاً الطلب" on the
+    in handlers, a bound label added in another language shows in it on the
     next request, and the English one reads "Welcome Order".
 
   The test suites of errors, models, handlers and ui (32 packages) pass

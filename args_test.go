@@ -287,9 +287,10 @@ wait:
 func TestWith(t *testing.T) {
 	tr, k := labelSetup(t)
 	count, server, hello := k("count"), k("server"), k("hello")
+	putOverride(t, tr, "ar", "server", "SERVER") // a translation, in any script
 
 	b := count.With(server, 3)
-	if got := b.T(in(tr, "ar")); got != "الخادم: 3" {
+	if got := b.T(in(tr, "ar")); got != "SERVER: 3" {
 		t.Errorf("ar: %q", got)
 	}
 	if got := b.T(in(tr, "en")); got != "Server: 3" {
@@ -298,7 +299,7 @@ func TestWith(t *testing.T) {
 	if got := b.T(context.Background()); got != "Server: 3" {
 		t.Errorf("without a translator: %q", got)
 	}
-	if got := b.T(in(tr, "ar"), "ignored", 9); got != "الخادم: 3" {
+	if got := b.T(in(tr, "ar"), "ignored", 9); got != "SERVER: 3" {
 		t.Errorf("arguments given at render time are ignored: %q", got)
 	}
 	if _, ok := b.(Ker); ok {
@@ -312,8 +313,8 @@ func TestWith(t *testing.T) {
 		t.Errorf("With copies its arguments: %q", got)
 	}
 
-	putOverride(t, tr, "ar", "hello", "مرحبا %d") // no longer fits "Hello %s"
-	if got := hello.With(server).T(in(tr, "ar")); got != "Hello الخادم" {
+	putOverride(t, tr, "ar", "hello", "HELLO %d") // no longer fits "Hello %s"
+	if got := hello.With(server).T(in(tr, "ar")); got != "Hello SERVER" {
 		t.Errorf("a misfit override falls back to the code's text: %q", got)
 	}
 }

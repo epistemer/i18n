@@ -281,7 +281,8 @@ func WithCookie(name string) Option // locale cookie; default "i18n-language"
   stay the same for the life of the store. `Load` stores its record only if
   the store has none, so an edited native name or flag survives (§6.3).
 - `cfg` is read on every request, so a Mutable default locale takes effect
-  immediately.
+  immediately. It's called inside transactions on the store, so an
+  `I18nDefaultLocale` written by hand must not start or wait for one.
 - Call `Load` once at startup, before serving. It syncs the registry into the
   store (§9). Several Translators may share one process, for example in tests.
 - Every method is safe for concurrent use. A `Translator` keeps no in-memory
@@ -389,7 +390,7 @@ text and logs the error, at most once a minute.
 func WithContext(ctx context.Context, t *Translator, l Locale) context.Context
 func FromContext(ctx context.Context) *Translator // nil if none
 func Code(ctx context.Context) Locale              // the locale in ctx; the default locale if none; Locale{} without a translator
-func Codes(ctx context.Context) []Locale           // every locale, sorted by code; nil without a translator
+func Codes(ctx context.Context) []Locale           // every locale, sorted by code, offered or not (§6.4); nil without a translator
 func T(ctx context.Context, key string, args ...any) string // a key by name (§5.1)
 ```
 
@@ -397,7 +398,7 @@ func T(ctx context.Context, key string, args ...any) string // a key by name (§
   what tests and early startup code see.
 - Outside a request, for example an email to a merchant in the language the
   merchant registered with, attach a locale yourself. `Match` (§6.2) picks the
-  closest existing locale for a code:
+  closest offered locale for a code:
 
 ```go
 ctx = i18n.WithContext(ctx, tr, tr.Match(merchant.RegistrationLocale))
@@ -431,7 +432,7 @@ two spellings can never name two locales.
 ```go
 func (t *Translator) Source() Locale  // the source locale
 func (t *Translator) Default() Locale // cfg.I18nDefaultLocale() if it names a locale, else Source()
-func (t *Translator) Match(code string) Locale // exact code, then its base language, then Default()
+func (t *Translator) Match(code string) Locale // exact code, then its base language, then Default(); offered locales only (§6.4)
 ```
 
 If the configured default names no locale, `Load` logs a warning. Requests then
@@ -453,6 +454,40 @@ func (t *Translator) DeleteLocale(code string) error // drops its overrides; Err
 - Deleting the configured default locale is allowed. Visitors then get the
   source locale, and `Default()` reflects that.
 
+### 6.4 Offered locales
+
+```go
+func (t *Translator) SetOffered(code string, on bool) error // ErrUnknownLocale, ErrDefaultLocale
+func (t *Translator) Offered() []Locale                     // the default first, then sorted by code
+```
+
+A locale can exist without being offered to visitors: a shop adds a language,
+its staff translate it over a few days, and visitors get it once it's ready.
+
+- A new locale is offered until `SetOffered(code, false)`. With nobody calling
+  it, every locale is offered.
+- **Visitors** are given offered locales only. `Middleware` (cookie and
+  `Accept-Language`), `Match` and `ParseAcceptLanguage` treat any other as
+  missing and go on to the next candidate, and `Cookie` and `SetCookie` refuse
+  it with `ErrUnknownLocale`, as they do a code that names no locale. A
+  language picker lists `Offered()`.
+- **Everything else sees every locale:** `Locales`, `Locale`, `Codes`, `Set`,
+  `Reset`, `Search`, `UpdateLocale` and `DeleteLocale`. A locale that isn't
+  offered keeps its texts and can be edited. To show a page in it, name it in
+  the context: `WithContext(ctx, tr, l)` with the `l` from `Locale`.
+- **Texts resolve as before** (§5.1). An offered `fr-CA` still shows the texts
+  of an `fr` that isn't offered, and so does any locale with the source's.
+- **The default locale is always offered.** `SetOffered(code, false)` for it is
+  `ErrDefaultLocale`. When the configuration makes a locale that isn't offered
+  the default, it counts as offered for as long as it's the default, so
+  visitors always have a locale. The source locale can be held back only while
+  another locale is the default.
+- A change shows on the next request. It survives a restart and
+  `UpdateLocale`. Deleting a locale drops its mark, so one created again with
+  the same code is offered.
+- For `SetOffered`, an invalid code names no locale: `ErrUnknownLocale`, as
+  for `Cookie`.
+
 ---
 
 ## 7. HTTP
@@ -467,7 +502,8 @@ func (t *Translator) SetCookie(w http.ResponseWriter, code string) error // http
 func (t *Translator) ClearCookie(w http.ResponseWriter)                  // back to Accept-Language and the default
 ```
 
-The middleware picks the request's locale, then calls `WithContext`:
+The middleware picks the request's locale among the offered ones (§6.4), then
+calls `WithContext`:
 
 1. the locale cookie, if it names a locale;
 2. the `Accept-Language` header, unless `IgnoreAcceptLanguage` is set. Tags are
@@ -562,13 +598,14 @@ func (t *Translator) Prune() (removed []string, err error) // deletes orphans an
 
 ```go
 // The same variables and Error() texts. Compare with errors.Is. From I2,
-// ErrUnknownLocale is a value that is public itself (see below); the other
-// five are errors.New values.
+// ErrUnknownLocale is a value that is public itself (see below); the others
+// are errors.New values.
 var (
 	ErrInvalidCode   = errors.New("i18n: invalid locale code")
 	ErrUnknownLocale error // public itself: errors.i18n.no_locale, not_found
 	ErrLocaleExists  = errors.New("i18n: locale already exists")
 	ErrSourceLocale  = errors.New("i18n: the source locale can't be deleted")
+	ErrDefaultLocale = errors.New("i18n: the default locale is always offered") // from SetOffered (§6.4)
 	ErrUnknownKey    = errors.New("i18n: unknown key")
 	ErrFormat        = errors.New("i18n: text doesn't fit the code's format verbs")
 )
@@ -587,6 +624,7 @@ errors.
 | `ErrUnknownLocale`, bare (I2) | `errors.i18n.no_locale` | `that language isn't available` | none | `not_found` |
 | `ErrLocaleExists` | `errors.i18n.locale_exists` | `the locale %s already exists` | the canonical code | `conflict` |
 | `ErrSourceLocale` | `errors.i18n.source_locale` | `%s is the source locale, so it can't be deleted` | the canonical code | `conflict` |
+| `ErrDefaultLocale` | `errors.i18n.default_locale` | `%s is the default locale, so visitors are always given it` | the canonical code | `conflict` |
 | `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | the key | `not_found` |
 | `ErrFormat` | `errors.i18n.format` | `the translation's placeholders must match the original's: %s` | the code text's verbs | `invalid` |
 
@@ -700,7 +738,8 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-11-14 | **Label arguments** (§5.2). An argument that implements `Ter` is rendered with the same context before the text is formatted, so a label passed as an argument shows in the request's locale instead of a struct dump; with no translator, its code text. Arguments render before `T` opens its read transaction and the text is formatted after it, because a nested bbolt read transaction in one goroutine can deadlock behind a waiting writer. Fit rules unchanged. Asked for by the errors package (its interface §9), which doesn't depend on it. Proposed by Claude, approved by epistemer on 2026-11-14. In effect from v0.3.0 |
 | 2026-11-24 | **Public errors** (§8.5, D11). Confab's finding F29: `/admin/translations/xx` answered 500 "something went wrong", and a translation that dropped a `%d` was refused without saying why. Every error the `Translator` returns implements `TKer` and `Kind() string`, with a key under `errors.i18n.`, a detail argument and a kind; the variables, `errors.Is` and `Error()` are unchanged. The kind needs errors' amendment E1 (`KindOf` reads `Kind() string`), because i18n can't import errors. Direction by epistemer ("I1 yes, structurally", 2026-11-24); the details proposed by Claude and locked by epistemer as drafted on 2026-11-24 (all six errors, a detail argument each, the §8.5 table), relayed through the Confab session. Clarified by Claude from the pre-merge review: `ErrFormat`'s argument falls back to the code's text when that text can't be parsed. In effect from v0.4.0 |
 | 2026-12-02 | **Amendment I2** (neozp D13, F35). `ErrUnknownLocale` is public itself: it implements `TKer` and `Kind() string` with the key `errors.i18n.no_locale` (no argument, `that language isn't available`, `not_found`), so an app that finds a locale missing returns the variable and `errors.T` shows it in the person's language and an API writer maps it to 404. `Translator.Locale` keeps `(Locale, bool)`; `errors.Is`, `errors.Unwrap` and every `Error()` are unchanged. The key is permanent. |
-| 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.6.0 |
+| 2026-12-22 | **Offered locales** (§6.4; [issue 18](https://github.com/epistemer/i18n/issues/18)). `SetOffered(code, on)` says whether visitors are given a locale, and `Offered()` lists those that are, the default first. `Middleware`, `Match` and `ParseAcceptLanguage` choose among them only, and `Cookie` and `SetCookie` refuse the others with `ErrUnknownLocale`; every other call sees every locale, and texts resolve as before. The default locale is always offered: turning it off is `ErrDefaultLocale`, a new variable whose errors are public as in §8.5. Before this, a locale was served from the moment it was created, and the only way to take it back deleted its texts. A field on `Locale` was considered and not chosen: a caller that builds a `Locale` to change its name would offer the language again by leaving the field out. The API was proposed by Claude and approved by epistemer as written in the issue; Claude chose the `errors.i18n.default_locale` key, text and kind, and `ErrUnknownLocale` for an invalid code. With nobody calling `SetOffered`, nothing changes. In effect from v0.6.0 |
+| 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.7.0 |
 
 ---
 

@@ -243,6 +243,7 @@ func TestPublicErrors_BareVariablesNotTer(t *testing.T) {
 		i18n.ErrInvalidCode,
 		i18n.ErrLocaleExists,
 		i18n.ErrSourceLocale,
+		i18n.ErrDefaultLocale,
 		i18n.ErrUnknownKey,
 		i18n.ErrFormat,
 	} {
@@ -334,6 +335,7 @@ func TestPublicErrors_CatalogMeta(t *testing.T) {
 		"errors.i18n.invalid_code":   {`"%s" isn't a valid locale code`, `{"kind":"invalid","args":["string"]}`},
 		"errors.i18n.locale_exists":  {"the locale %s already exists", `{"kind":"conflict","args":["string"]}`},
 		"errors.i18n.source_locale":  {"%s is the source locale, so it can't be deleted", `{"kind":"conflict","args":["string"]}`},
+		"errors.i18n.default_locale": {"%s is the default locale, so visitors are always given it", `{"kind":"conflict","args":["string"]}`},
 		"errors.i18n.unknown_key":    {"there's no text with the key %s", `{"kind":"not_found","args":["string"]}`},
 		"errors.i18n.unknown_locale": {"there's no locale with the code %s", `{"kind":"not_found","args":["string"]}`},
 	}
