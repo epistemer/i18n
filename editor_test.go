@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/epistemer/i18n/internal/testtext"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -38,23 +39,23 @@ func TestRegression_RollbackKeepsOverrides(t *testing.T) {
 	if err := tr.CreateLocale(Locale{Code: "ar"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.Set("ar", "feature", "ميزة جديدة"); err != nil {
+	if err := tr.Set("ar", "feature", testtext.Arabic("new feature")); err != nil {
 		t.Fatal(err)
 	}
 	mustLoad(t, newT(t, db, release("a", "A"))) // roll back
 	forward := newT(t, db, release("a", "A", "feature", "New feature"))
 	mustLoad(t, forward) // roll forward
-	if got := T(in(forward, "ar"), "feature"); got != "ميزة جديدة" {
+	if got := T(in(forward, "ar"), "feature"); got != testtext.Arabic("new feature") {
 		t.Errorf("after a rollback and roll forward: %q", got)
 	}
 }
 
 func TestRegression_PercentWithoutArgs(t *testing.T) {
 	tr, _ := arabicSetup(t)
-	if err := tr.Set("ar", "k", "خصم 50% اليوم"); err != nil {
+	if err := tr.Set("ar", "k", testtext.Arabic("off")+" 50% "+testtext.Arabic("today")); err != nil {
 		t.Fatal(err)
 	}
-	if got := T(in(tr, "ar"), "k"); got != "خصم 50% اليوم" {
+	if got := T(in(tr, "ar"), "k"); got != testtext.Arabic("off")+" 50% "+testtext.Arabic("today") {
 		t.Errorf("got %q", got)
 	}
 }
@@ -80,7 +81,7 @@ func TestSet_Errors(t *testing.T) {
 		code, key, text string
 		want            error
 	}{
-		{"misfit", "ar", "n", "%s عناصر", ErrFormat},
+		{"misfit", "ar", "n", "%s " + testtext.Arabic("items"), ErrFormat},
 		{"unknown key", "ar", "nope", "x", ErrUnknownKey},
 		{"unknown locale", "de", "k", "x", ErrUnknownLocale},
 		{"invalid code", "a r", "k", "x", ErrInvalidCode},
@@ -109,8 +110,8 @@ func TestSet_RecordsBase(t *testing.T) {
 		}
 	}
 	must(tr.Set("en", "k", "Deployment English"))
-	must(tr.Set("ar", "k", "عربي"))
-	must(tr.Set("ar-EG", "k", "مصري"))
+	must(tr.Set("ar", "k", testtext.Arabic("arabic")))
+	must(tr.Set("ar-EG", "k", testtext.Arabic("egyptian")))
 
 	bases := map[string]string{}
 	for _, code := range []string{"en", "ar", "ar-EG"} {
@@ -120,7 +121,7 @@ func TestSet_RecordsBase(t *testing.T) {
 		}
 		bases[code] = es[0].Base
 	}
-	want := map[string]string{"en": "Code text", "ar": "Deployment English", "ar-EG": "عربي"}
+	want := map[string]string{"en": "Code text", "ar": "Deployment English", "ar-EG": testtext.Arabic("arabic")}
 	for code, w := range want {
 		if bases[code] != w {
 			t.Errorf("base of %s = %q, want %q", code, bases[code], w)
@@ -136,7 +137,7 @@ func TestEditor_Concurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := range 50 {
-				if err := tr.Set("ar", "k", fmt.Sprintf("نص %d-%d", i, j)); err != nil {
+				if err := tr.Set("ar", "k", fmt.Sprintf(testtext.Arabic("text")+" %d-%d", i, j)); err != nil {
 					t.Error(err)
 					return
 				}
@@ -168,7 +169,7 @@ func TestOrphanLifecycle(t *testing.T) {
 	if err := tr.CreateLocale(Locale{Code: "ar"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.Set("ar", "b", "ب"); err != nil {
+	if err := tr.Set("ar", "b", testtext.Arabic("b")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -180,7 +181,7 @@ func TestOrphanLifecycle(t *testing.T) {
 	if es, _ := rolled.Search("ar", Query{}); len(es) != 1 || es[0].Key != "a" {
 		t.Errorf("Search should leave orphans out: %+v", es)
 	}
-	if got := T(in(rolled, "ar"), "b"); got != "ب" {
+	if got := T(in(rolled, "ar"), "b"); got != testtext.Arabic("b") {
 		t.Errorf("an orphan keeps rendering its override: %q", got)
 	}
 
@@ -214,7 +215,7 @@ func TestSearch(t *testing.T) {
 	if err := tr.CreateLocale(Locale{Code: "ar"}); err != nil {
 		t.Fatal(err)
 	}
-	_ = tr.Set("ar", "route.settings", "الإعدادات")
+	_ = tr.Set("ar", "route.settings", testtext.Arabic("settings"))
 	_ = tr.Set("en", "page.title", "Translations")
 
 	keys := func(es []Entry) []string {
@@ -232,10 +233,10 @@ func TestSearch(t *testing.T) {
 	}
 	// Contains matches the key, the text and the source text.
 	for q, want := range map[string][]string{
-		"LOGIN":         {"route.auth.login"},
-		"الإعدادات":     {"route.settings"},
-		"translations":  {"page.title"},
-		"localizations": nil,
+		"LOGIN":                     {"route.auth.login"},
+		testtext.Arabic("settings"): {"route.settings"},
+		"translations":              {"page.title"},
+		"localizations":             nil,
 	} {
 		es, _ := tr.Search("ar", Query{Contains: q})
 		if !slices.Equal(keys(es), want) {
@@ -251,7 +252,7 @@ func TestSearch(t *testing.T) {
 		t.Errorf("an entry without its own override: %+v", e)
 	}
 	es, _ = tr.Search("ar", Query{Prefix: "route.settings"})
-	if e := es[0]; e.Text != "الإعدادات" || !e.Override || e.Base != "Settings" || e.Source != "Settings" {
+	if e := es[0]; e.Text != testtext.Arabic("settings") || !e.Override || e.Base != "Settings" || e.Source != "Settings" {
 		t.Errorf("an entry with an override: %+v", e)
 	}
 	if _, err := tr.Search("de", Query{}); !errors.Is(err, ErrUnknownLocale) {
@@ -307,13 +308,13 @@ func TestEditor_OrphanResetAndPruneBases(t *testing.T) {
 	tr := newT(t, db, release("a", "A", "b", "B"))
 	mustLoad(t, tr)
 	_ = tr.CreateLocale(Locale{Code: "ar"})
-	if err := tr.Set("ar", "b", "ب"); err != nil {
+	if err := tr.Set("ar", "b", testtext.Arabic("b")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.Set("ar", "b", "ب ٢"); err != nil {
+	if err := tr.Set("ar", "b", testtext.Arabic("b two")); err != nil {
 		t.Fatalf("updating an override: %v", err)
 	}
-	if got := T(in(tr, "ar"), "b"); got != "ب ٢" {
+	if got := T(in(tr, "ar"), "b"); got != testtext.Arabic("b two") {
 		t.Errorf("after an update: %q", got)
 	}
 
@@ -359,7 +360,7 @@ func TestEditor_MisfitFallbacksAreSkipped(t *testing.T) {
 	mustLoad(t, old)
 	_ = old.CreateLocale(Locale{Code: "ar"})
 	_ = old.CreateLocale(Locale{Code: "ar-EG"})
-	if err := old.Set("ar", "n", "%d عناصر"); err != nil {
+	if err := old.Set("ar", "n", "%d "+testtext.Arabic("items")); err != nil {
 		t.Fatal(err)
 	}
 	tr := newT(t, db, release("n", "%s items")) // the verb changed
@@ -368,7 +369,7 @@ func TestEditor_MisfitFallbacksAreSkipped(t *testing.T) {
 	if es[0].Text != "%s items" {
 		t.Errorf("the ar fallback no longer fits, so ar-EG shows the code's text: %q", es[0].Text)
 	}
-	if err := tr.Set("ar-EG", "n", "%s مصري"); err != nil {
+	if err := tr.Set("ar-EG", "n", "%s "+testtext.Arabic("egyptian")); err != nil {
 		t.Fatal(err)
 	}
 	es, _ = tr.Search("ar-EG", Query{})

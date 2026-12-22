@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/epistemer/i18n/internal/storepb"
+	"github.com/epistemer/i18n/internal/testtext"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -33,15 +34,15 @@ func TestResolve_Order(t *testing.T) {
 	if got := k.T(ctx); got != "Deployment English" {
 		t.Errorf("step 3, source override: %q", got)
 	}
-	putOverride(t, tr, "ar", "k", "عربي")
-	if got := k.T(ctx); got != "عربي" {
+	putOverride(t, tr, "ar", "k", testtext.Arabic("arabic"))
+	if got := k.T(ctx); got != testtext.Arabic("arabic") {
 		t.Errorf("step 2, base language: %q", got)
 	}
-	putOverride(t, tr, "ar-EG", "k", "مصري")
-	if got := k.T(ctx); got != "مصري" {
+	putOverride(t, tr, "ar-EG", "k", testtext.Arabic("egyptian"))
+	if got := k.T(ctx); got != testtext.Arabic("egyptian") {
 		t.Errorf("step 1, the locale's own override: %q", got)
 	}
-	if got := k.T(in(tr, "ar")); got != "عربي" {
+	if got := k.T(in(tr, "ar")); got != testtext.Arabic("arabic") {
 		t.Errorf("ar sees its own override, not ar-EG's: %q", got)
 	}
 	if got := k.T(in(tr, "en")); got != "Deployment English" {
@@ -51,14 +52,14 @@ func TestResolve_Order(t *testing.T) {
 
 func TestResolve_ByName(t *testing.T) {
 	tr, _ := arabicSetup(t)
-	putOverride(t, tr, "ar", "k", "عربي")
-	if got := T(in(tr, "ar"), "k"); got != "عربي" {
+	putOverride(t, tr, "ar", "k", testtext.Arabic("arabic"))
+	if got := T(in(tr, "ar"), "k"); got != testtext.Arabic("arabic") {
 		t.Errorf("T by name: %q", got)
 	}
-	if got := DynamicWrap("k").T(in(tr, "ar")); got != "عربي" {
+	if got := DynamicWrap("k").T(in(tr, "ar")); got != testtext.Arabic("arabic") {
 		t.Errorf("DynamicWrap: %q", got)
 	}
-	if got := Dynamic("k").T(in(tr, "ar")); got != "عربي" {
+	if got := Dynamic("k").T(in(tr, "ar")); got != testtext.Arabic("arabic") {
 		t.Errorf("Dynamic: %q", got)
 	}
 	if got := T(in(tr, "ar"), "never.seen"); got != "never.seen" {
@@ -81,23 +82,23 @@ func TestResolve_Formatting(t *testing.T) {
 	n := &key{name: "n", e: r.m["n"]}
 	ctx := in(tr, "ar")
 
-	putOverride(t, tr, "ar", "n", "%s عناصر") // wrong verb
+	putOverride(t, tr, "ar", "n", "%s "+testtext.Arabic("items")) // wrong verb
 	if got := n.T(ctx, 3); got != "3 items" {
 		t.Errorf("a misfit override is skipped when args are passed: %q", got)
 	}
-	if got := n.T(ctx); got != "%s عناصر" {
+	if got := n.T(ctx); got != "%s "+testtext.Arabic("items") {
 		t.Errorf("without args the override is shown as is: %q", got)
 	}
-	putOverride(t, tr, "ar", "n", "%d عناصر")
-	if got := n.T(ctx, 3); got != "3 عناصر" {
+	putOverride(t, tr, "ar", "n", "%d "+testtext.Arabic("items"))
+	if got := n.T(ctx, 3); got != "3 "+testtext.Arabic("items") {
 		t.Errorf("a fitting override is formatted: %q", got)
 	}
 	putOverride(t, tr, "ar", "n", "")
 	if got := n.T(ctx, 3); got != "" {
 		t.Errorf("an empty override stays empty with args: %q", got)
 	}
-	putOverride(t, tr, "ar", "k", "خصم 50% اليوم")
-	if got := T(ctx, "k"); got != "خصم 50% اليوم" {
+	putOverride(t, tr, "ar", "k", testtext.Arabic("off")+" 50% "+testtext.Arabic("today"))
+	if got := T(ctx, "k"); got != testtext.Arabic("off")+" 50% "+testtext.Arabic("today") {
 		t.Errorf("a %% without args is a plain character: %q", got)
 	}
 }
@@ -170,7 +171,7 @@ func TestCode(t *testing.T) {
 
 func TestResolve_ConcurrentWithLoad(t *testing.T) {
 	tr, r := arabicSetup(t)
-	putOverride(t, tr, "ar", "k", "عربي")
+	putOverride(t, tr, "ar", "k", testtext.Arabic("arabic"))
 	k := &key{name: "k", e: r.m["k"]}
 	var wg sync.WaitGroup
 	for range 8 {
@@ -178,7 +179,7 @@ func TestResolve_ConcurrentWithLoad(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 200 {
-				if got := k.T(in(tr, "ar")); got != "عربي" {
+				if got := k.T(in(tr, "ar")); got != testtext.Arabic("arabic") {
 					t.Errorf("got %q", got)
 					return
 				}
@@ -212,7 +213,7 @@ func TestCatalogMetaOutlivesTransaction(t *testing.T) {
 func benchSetup(b *testing.B) (*Translator, *key, context.Context) {
 	b.Helper()
 	tr, r := arabicSetup(b)
-	putOverride(b, tr, "ar", "k", "عربي")
+	putOverride(b, tr, "ar", "k", testtext.Arabic("arabic"))
 	return tr, &key{name: "k", e: r.m["k"]}, in(tr, "ar")
 }
 
@@ -251,8 +252,8 @@ func TestResolve_UnknownKeyWithPercent(t *testing.T) {
 	if got := T(in(tr, "ar"), "tax%", 10); got != "tax%" {
 		t.Errorf("an unknown key renders as itself, unformatted: %q", got)
 	}
-	putOverride(t, tr, "ar", "tax%", "الضريبة %d")
-	if got := T(in(tr, "ar"), "tax%", 10); got != "الضريبة 10" {
+	putOverride(t, tr, "ar", "tax%", testtext.Arabic("tax")+" %d")
+	if got := T(in(tr, "ar"), "tax%", 10); got != testtext.Arabic("tax")+" 10" {
 		t.Errorf("a key the catalog never saw has no signature, so any override fits: %q", got)
 	}
 }

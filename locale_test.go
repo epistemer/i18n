@@ -254,7 +254,7 @@ func TestAcceptLanguage(t *testing.T) {
 func TestLocale_Value(t *testing.T) {
 	l1 := Locale{
 		Code:       "ar-EG",
-		NativeName: "العربية (مصر)",
+		NativeName: "a name",
 		FlagCode:   "eg",
 		RTL:        true,
 	}
@@ -266,7 +266,7 @@ func TestLocale_Value(t *testing.T) {
 
 	l3 := Locale{
 		Code:       "ar-EG",
-		NativeName: "العربية (مصر)",
+		NativeName: "a name",
 		FlagCode:   "eg",
 		RTL:        true,
 	}

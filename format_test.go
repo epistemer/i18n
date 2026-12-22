@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"fmt"
+	"github.com/epistemer/i18n/internal/testtext"
 	"sort"
 	"strings"
 	"testing"
@@ -15,17 +16,17 @@ func TestFits(t *testing.T) {
 	}{
 		{"no verbs in code: anything fits", "Hello", "50% off", true},
 		{"no verbs in code: broken text fits", "Hello", "%", true},
-		{"same verb", "Welcome %s", "مرحبا %s", true},
+		{"same verb", "Welcome %s", testtext.Arabic("hello") + " %s", true},
 		{"different verb", "%d items", "%s items", false},
 		{"flags, width and precision ignored", "%.2f", "%8.1f", true},
-		{"literal percent", "%d%% off", "خصم %d%%", true},
+		{"literal percent", "%d%% off", testtext.Arabic("off") + " %d%%", true},
 		{"lone percent with verbs in code", "%d%% off", "%d% off", false},
 		{"trailing percent", "%d items", "%d items %", false},
 		{"missing argument without index", "%s by %s", "%s", false},
 		{"extra argument", "%s", "%s %s", false},
-		{"reordered", "%s by %d", "%[2]d من %[1]s", true},
+		{"reordered", "%s by %d", "%[2]d " + testtext.Arabic("by") + " %[1]s", true},
 		{"reordered with wrong verb", "%s by %d", "%[2]s %[1]s", false},
-		{"omission through an index", "%d items selected by %s", "%[1]d عناصر", true},
+		{"omission through an index", "%d items selected by %s", "%[1]d " + testtext.Arabic("items"), true},
 		{"index out of the code's range", "%s", "%[2]s", false},
 		{"zero index", "%s", "%[0]s", false},
 		{"malformed index", "%s", "%[x]s", false},
@@ -173,7 +174,7 @@ func argFor(verbs map[rune]bool) (any, bool) {
 func FuzzFit(f *testing.F) {
 	seeds := [][2]string{
 		{"%s by %d", "%[2]d %[1]s"},
-		{"%d items", "%d عناصر"},
+		{"%d items", "%d " + testtext.Arabic("items")},
 		{"%[1]d (0x%[1]x)", "%[1]x"},
 		{"%*d", "%*d"},
 		{"%d%% off", "%d%%"},

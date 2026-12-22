@@ -224,9 +224,9 @@ itself are the app's job.
 never on every boot:
 
 ```go
-switch err := tr.CreateLocale(ar); {
+switch err := tr.CreateLocale(french); {
 case err == nil:
-	_ = tr.Set("ar", "page.home.title", "أهلاً") // first creation only
+	_ = tr.Set("fr", "page.home.title", "Bienvenue") // first creation only
 case !errors.Is(err, i18n.ErrLocaleExists):
 	return err
 }
@@ -239,9 +239,9 @@ one bug this library exists to prevent.
 
 ```go
 tr := i18ntest.New(t, i18n.Locale{Code: "en", NativeName: "English"}) // temp store, loaded
-_ = tr.CreateLocale(i18n.Locale{Code: "ar"})
-_ = tr.Set("ar", "page.home.title", "أهلاً")
-ctx := i18ntest.Context(t, tr, "ar") // derived from t.Context()
+_ = tr.CreateLocale(i18n.Locale{Code: "fr"})
+_ = tr.Set("fr", "page.home.title", "Bienvenue")
+ctx := i18ntest.Context(t, tr, "fr") // derived from t.Context()
 ```
 
 - Keys used by tests are declared at package level, in test files too.
