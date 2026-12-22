@@ -12,7 +12,6 @@ import (
 	"github.com/epistemer/i18n"
 	"github.com/epistemer/i18n/examples/basic/internal/app"
 	"github.com/epistemer/i18n/examples/basic/internal/settings"
-	"github.com/epistemer/i18n/internal/testtext"
 )
 
 // TestE2E runs the example over HTTP, with its settings loaded through cfgx's
@@ -22,7 +21,7 @@ func TestE2E(t *testing.T) {
 	ctx := context.Background()
 	s, err := settings.LoadServe(ctx, cfgx.WithEnv(map[string]string{
 		"BASIC_STORAGE_BOLT":        filepath.Join(t.TempDir(), "basic.db"),
-		"BASIC_I18N_DEFAULT_LOCALE": "ar",
+		"BASIC_I18N_DEFAULT_LOCALE": "fr",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -32,10 +31,10 @@ func TestE2E(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.Set("ar", "basic.title", testtext.Arabic("welcome")); err != nil {
+	if err := tr.Set("fr", "basic.title", "Bienvenue"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.Set("ar", "basic.greeting", testtext.Arabic("hello")+" %s!"); err != nil {
+	if err := tr.Set("fr", "basic.greeting", "Bonjour, %s !"); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(tr.Middleware()(app.Handler(tr)))
@@ -60,12 +59,12 @@ func TestE2E(t *testing.T) {
 		return string(body), res.StatusCode, res.Cookies()
 	}
 
-	arabic := testtext.Arabic("welcome") + "\n" + testtext.Arabic("hello") + " visitor!\n"
+	const french = "Bienvenue\nBonjour, visitor !\n"
 	const english = "Welcome\nHello, visitor!\n"
 	for _, tt := range []struct{ name, header, cookie, want string }{
-		{"the configured default", "", "", arabic},
-		{"Accept-Language", "en-GB, ar;q=0.5", "", english},
-		{"the cookie beats the header", "ar", "en", english},
+		{"the configured default", "", "", french},
+		{"Accept-Language", "en-GB, fr;q=0.5", "", english},
+		{"the cookie beats the header", "fr", "en", english},
 	} {
 		if got, _, _ := get("/", tt.header, tt.cookie); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
@@ -76,24 +75,24 @@ func TestE2E(t *testing.T) {
 	if status != http.StatusSeeOther || len(cookies) != 1 || cookies[0].Value != "en" {
 		t.Fatalf("/locale/en: status %d, cookies %v", status, cookies)
 	}
-	if got, _, _ := get("/", "ar", cookies[0].Value); got != english {
+	if got, _, _ := get("/", "fr", cookies[0].Value); got != english {
 		t.Errorf("the picked locale applies on the next request: %q", got)
 	}
 
-	if err := tr.Set("ar", "basic.title", testtext.Arabic("welcome again")); err != nil {
+	if err := tr.Set("fr", "basic.title", "Bonjour à tous"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := get("/", "", ""); got != testtext.Arabic("welcome again")+"\n"+testtext.Arabic("hello")+" visitor!\n" {
+	if got, _, _ := get("/", "", ""); got != "Bonjour à tous\nBonjour, visitor !\n" {
 		t.Errorf("an edit shows on the next request: %q", got)
 	}
 
 	// A setting's label is a translation key too, generated through genx:
 	// a settings page shows it in the visitor's locale.
-	if err := tr.Set("ar", "settings.server.addr", testtext.Arabic("listen address")); err != nil {
+	if err := tr.Set("fr", "settings.server.addr", "Adresse"); err != nil {
 		t.Fatal(err)
 	}
-	ar := i18n.WithContext(ctx, tr, tr.Match("ar"))
-	if got := settings.L10nServerAddr.T(ar); got != testtext.Arabic("listen address") {
+	fr := i18n.WithContext(ctx, tr, tr.Match("fr"))
+	if got := settings.L10nServerAddr.T(fr); got != "Adresse" {
 		t.Errorf("translated settings label: %q", got)
 	}
 	if got := settings.L10n("server.addr").T(i18n.WithContext(ctx, tr, tr.Match("en"))); got != "Listen address" {
