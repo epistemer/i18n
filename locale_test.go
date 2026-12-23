@@ -67,7 +67,7 @@ func TestCanonical_RejectionRules(t *testing.T) {
 		{name: "space in tag", code: "en us"},
 		{name: "symbol @", code: "en@US"},
 		{name: "symbol !", code: "en-US!"},
-		{name: "non-ASCII unicode", code: "en-é"},
+		{name: "non-ASCII unicode", code: "en-\u00e9"},
 		{name: "newline", code: "en\nUS"},
 		{name: "tab", code: "en\tUS"},
 

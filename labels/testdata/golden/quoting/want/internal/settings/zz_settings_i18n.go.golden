@@ -5,7 +5,7 @@ package settings
 import "github.com/epistemer/i18n"
 
 var (
-	L10nOdd = i18n.Key("settings.\"odd\" key", "Say \"hi\"\\n and 50% — olé\ttab")
+	L10nOdd = i18n.Key("settings.\"odd\" key", "Say \"hi\"\\n and 50% — ole\ttab")
 )
 
 // l10n holds every label that has a path.

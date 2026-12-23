@@ -45,7 +45,7 @@ func newTranslator() (*i18n.Translator, func()) {
 func Example() {
 	tr, done := newTranslator()
 	defer done()
-	must(tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Français"}))
+	must(tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Fran\u00e7ais"}))
 	must(tr.Set("fr", "example.welcome", "Bienvenue"))
 
 	ctx := i18n.WithContext(context.Background(), tr, tr.Match("fr"))

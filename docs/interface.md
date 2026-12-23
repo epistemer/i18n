@@ -414,7 +414,7 @@ subject := L10nAcceptedSubject.T(ctx)
 ```go
 type Locale struct {
 	Code       string // BCP 47 tag, e.g. "ar", "en", "ar-EG"
-	NativeName string // "Français (Canada)"
+	NativeName string // "Deutsch (Schweiz)"
 	FlagCode   string // for UIs, e.g. "eg"; optional
 	RTL        bool
 }
