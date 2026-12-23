@@ -65,7 +65,7 @@ func TestParseSignature(t *testing.T) {
 		{"%-08.3f", "0:f", false, false},
 		{"%[x]d", "", true, true},
 		{"%[2", "", true, true},
-		{"%ä", "0:ä", false, false},
+		{"%\u00e4", "0:\u00e4", false, false},
 	}
 	for _, tt := range tests {
 		sig := parseSignature(tt.format)
@@ -107,7 +107,7 @@ func TestFormatVerbs(t *testing.T) {
 		{"100%", ""},
 		{"%[x]d", ""},
 		{"%d 100%", "%d"},
-		{"%ä", "%ä"},
+		{"%\u00e4", "%\u00e4"},
 	}
 	for _, tt := range tests {
 		if got := formatVerbs(tt.format); got != tt.want {

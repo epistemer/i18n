@@ -182,7 +182,7 @@ func TestLocales_BeforeLoad(t *testing.T) {
 	}
 
 	// CreateLocale works before Load.
-	if err := tr.CreateLocale(Locale{Code: "fr", NativeName: "Français"}); err != nil {
+	if err := tr.CreateLocale(Locale{Code: "fr", NativeName: "Fran\u00e7ais"}); err != nil {
 		t.Fatalf("CreateLocale before Load: %v", err)
 	}
 
@@ -190,7 +190,7 @@ func TestLocales_BeforeLoad(t *testing.T) {
 	if len(locs) != 2 || locs[0].Code != "en" || locs[1].Code != "fr" {
 		t.Fatalf("Locales after CreateLocale before Load = %+v, want [en, fr]", locs)
 	}
-	if l, ok := tr.Locale("fr"); !ok || l.NativeName != "Français" {
+	if l, ok := tr.Locale("fr"); !ok || l.NativeName != "Fran\u00e7ais" {
 		t.Errorf("Locale(\"fr\") before Load = %+v, ok = %v", l, ok)
 	}
 }
@@ -248,7 +248,7 @@ func TestLocales_DeleteRemovesOverrides(t *testing.T) {
 	tr := newT(t, db, r)
 	mustLoad(t, tr)
 
-	if err := tr.CreateLocale(Locale{Code: "fr", NativeName: "Français"}); err != nil {
+	if err := tr.CreateLocale(Locale{Code: "fr", NativeName: "Fran\u00e7ais"}); err != nil {
 		t.Fatalf("CreateLocale: %v", err)
 	}
 
@@ -267,7 +267,7 @@ func TestLocales_DeleteRemovesOverrides(t *testing.T) {
 	}
 
 	// Recreate locale. Overrides should be gone.
-	if err := tr.CreateLocale(Locale{Code: "fr", NativeName: "Français"}); err != nil {
+	if err := tr.CreateLocale(Locale{Code: "fr", NativeName: "Fran\u00e7ais"}); err != nil {
 		t.Fatalf("CreateLocale recreate: %v", err)
 	}
 

@@ -73,7 +73,7 @@ func main() {
 	// Translations are usually typed by people in an admin page. This seeds
 	// French once, when the locale is first created, so later edits survive
 	// restarts.
-	err = tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Français"})
+	err = tr.CreateLocale(i18n.Locale{Code: "fr", NativeName: "Fran\u00e7ais"})
 	switch {
 	case err == nil:
 		for key, text := range map[string]string{"home.welcome": "Bienvenue", "home.hello": "Bonjour, %s !"} {

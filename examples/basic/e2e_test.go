@@ -79,10 +79,10 @@ func TestE2E(t *testing.T) {
 		t.Errorf("the picked locale applies on the next request: %q", got)
 	}
 
-	if err := tr.Set("fr", "basic.title", "Bonjour à tous"); err != nil {
+	if err := tr.Set("fr", "basic.title", "Bonjour \u00e0 tous"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := get("/", "", ""); got != "Bonjour à tous\nBonjour, visitor !\n" {
+	if got, _, _ := get("/", "", ""); got != "Bonjour \u00e0 tous\nBonjour, visitor !\n" {
 		t.Errorf("an edit shows on the next request: %q", got)
 	}
 
