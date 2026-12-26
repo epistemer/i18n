@@ -13,10 +13,20 @@ type signature struct {
 	uses      map[int]map[rune]bool // argument index → the verbs it's used with ('*' for a width or precision)
 	reordered bool                  // an explicit argument index appears
 	broken    bool                  // fmt would print a %! error for it
+	certain   bool                  // some directive can't be a plain percent sign; see isFormat
 }
 
 // hasArgs reports whether the format uses any argument.
 func (s signature) hasArgs() bool { return len(s.uses) > 0 }
+
+// isFormat reports whether the text is written to be formatted. fmt reads a
+// directive in "50% off" (the verb o with a space flag) and in "Save 10%!"
+// (an unknown verb), but nobody knows whether T gets arguments when a text is
+// saved or listed. So a text is a format there only when at least one of its
+// directives can't be a plain percent sign: its verb is one of fmt's, it has no
+// space flag, and no '-' without a width. T with arguments doesn't ask this:
+// it knows it formats, and checks the whole signature.
+func (s signature) isFormat() bool { return s.hasArgs() && s.certain }
 
 func (s *signature) use(arg int, verb rune) {
 	if s.uses == nil {
@@ -57,7 +67,10 @@ func parseFormat(format string, collectVerbs bool) (signature, []string) {
 			sig.broken = true // %!(NOVERB)
 			break
 		}
+		space, minus, width := false, false, false
 		for i < end && isFlag(format[i]) {
+			space = space || format[i] == ' '
+			minus = minus || format[i] == '-'
 			i++
 		}
 		good := true
@@ -70,6 +83,7 @@ func parseFormat(format string, collectVerbs bool) (signature, []string) {
 			argNum++
 			i++
 			afterIndex = false
+			width = true
 		} else {
 			start := i
 			var ok bool
@@ -77,7 +91,8 @@ func parseFormat(format string, collectVerbs bool) (signature, []string) {
 				sig.broken = true // fmt skips the rest of the string: %!(NOVERB)
 				break
 			}
-			if afterIndex && i > start { // "%[3]2d"
+			width = i > start
+			if afterIndex && width { // "%[3]2d"
 				good = false
 			}
 		}
@@ -120,6 +135,9 @@ func parseFormat(format string, collectVerbs bool) (signature, []string) {
 		default:
 			sig.use(argNum, verb)
 			argNum++
+			if isVerb(verb) && !space && (!minus || width) {
+				sig.certain = true
+			}
 			if collectVerbs {
 				if d := format[pct:i]; !slices.Contains(verbs, d) {
 					verbs = append(verbs, d)
@@ -192,6 +210,10 @@ func isFlag(b byte) bool {
 	}
 	return false
 }
+
+// isVerb reports whether Sprintf has a meaning for the verb. A type's own
+// Format method may take others.
+func isVerb(r rune) bool { return strings.ContainsRune("vTtbcdoOqxXUeEfFgGsp", r) }
 
 // fits reports whether an override with signature ov can replace text with
 // signature code when T is called with arguments (interface §5.2).

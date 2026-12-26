@@ -377,6 +377,14 @@ text and logs the error, at most once a minute.
   `%` is written `%%`. Explicit indexes (`%[2]s`) let a translation reorder
   arguments or leave one out: `fmt` reports unused arguments only when no
   index is used. When the code's text has no verbs, any text fits.
+- **A plain percent sign isn't a verb.** `fmt` finds one in "50% off" (`% o`)
+  and in "Save 10%!" (`%!`). For `Set`, `Entry.Misfit` and `Load`'s warning, a
+  text has verbs only when one of its directives can't be a plain percent sign:
+  a verb that `fmt` knows, with no space flag, and no `-` without a width. `T`
+  with `args` still checks every directive, so a page never shows one of
+  `fmt`'s errors because of a translation. The cost: for a code text whose only
+  verb is written `% d` or `% x`, `Set` accepts a translation that `T` then
+  skips. "100%cotton" still reads as `%c`.
 - `Set` (§8.1) rejects an override that doesn't fit.
 - The code can change after an override was saved, for example from
   `"Welcome %s"` to `"Welcome %s (%s)"`. `T` checks the fit whenever `args`
@@ -740,6 +748,7 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-12-02 | **Amendment I2** (neozp D13, F35). `ErrUnknownLocale` is public itself: it implements `TKer` and `Kind() string` with the key `errors.i18n.no_locale` (no argument, `that language isn't available`, `not_found`), so an app that finds a locale missing returns the variable and `errors.T` shows it in the person's language and an API writer maps it to 404. `Translator.Locale` keeps `(Locale, bool)`; `errors.Is`, `errors.Unwrap` and every `Error()` are unchanged. The key is permanent. |
 | 2026-12-22 | **Offered locales** (§6.4; [issue 18](https://github.com/epistemer/i18n/issues/18)). `SetOffered(code, on)` says whether visitors are given a locale, and `Offered()` lists those that are, the default first. `Middleware`, `Match` and `ParseAcceptLanguage` choose among them only, and `Cookie` and `SetCookie` refuse the others with `ErrUnknownLocale`; every other call sees every locale, and texts resolve as before. The default locale is always offered: turning it off is `ErrDefaultLocale`, a new variable whose errors are public as in §8.5. Before this, a locale was served from the moment it was created, and the only way to take it back deleted its texts. A field on `Locale` was considered and not chosen: a caller that builds a `Locale` to change its name would offer the language again by leaving the field out. The API was proposed by Claude and approved by epistemer as written in the issue; Claude chose the `errors.i18n.default_locale` key, text and kind, and `ErrUnknownLocale` for an invalid code. With nobody calling `SetOffered`, nothing changes. In effect from v0.6.0 |
 | 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.7.0 |
+| 2026-12-26 | **Clarified: a plain percent sign isn't a verb** (§5.2). `Set` refused "50% Rabatt" for "50% off", because `fmt` reads `% o` as a verb. The rule said "when the code's text has verbs" and didn't say what counts as one in a text that's shown without `args`. No new exported API; `T` is unchanged. Decided by Claude; overturnable. In effect from v0.7.1 |
 
 ---
 

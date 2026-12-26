@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.7.1 (unreleased)
+
+- **A text with a plain percent sign can be translated** (interface §5.2).
+  `Set` refused "50% Rabatt" for "50% off" with `ErrFormat`, because `fmt`
+  reads `% o` as a verb. The same went for "5% discount", "Save 10%!" and
+  "(100%)", in every locale and for white-label edits of the source text.
+  `Entry.Misfit` and `Load`'s warning used the same reading and are fixed too.
+- `T` is unchanged: it never formats without arguments, and with them it still
+  skips a translation that doesn't fit.
+- One case is looser: for a code text whose only verb has a space flag (`% d`,
+  `% x`), `Set` now accepts a translation without it. `T` with arguments skips
+  such a translation.
+- No exported API changes.
+
 ## v0.7.0 (2026-12-22)
 
 - **`With`** (interface §3.2, amendment I3): a label with its arguments
