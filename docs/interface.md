@@ -708,9 +708,9 @@ Both use the process's registry, so a component test sees the app's real keys.
 
 - Who may edit, and the editing UI.
 - Translating errors, until the errors redesign.
-- Plural forms, locale-aware numbers and dates, translation files in the
-  repository, import and export, fallback chains beyond the base language
-  ([roadmap](roadmap.md)).
+- Locale-aware numbers and dates, translation files in the repository,
+  fallback chains beyond the base language ([roadmap](roadmap.md)). Plural
+  forms, import and export were here until amendment I4 (§14).
 - Reading zp's existing store layout. Moving zp's data is a one-off migration
   for the app, written against the layout in implementation.md.
 - Reading an app's schema. The packages that own tables, enums, routes and
@@ -740,15 +740,17 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-12-02 | **Amendment I2** (neozp D13, F35). `ErrUnknownLocale` is public itself: it implements `TKer` and `Kind() string` with the key `errors.i18n.no_locale` (no argument, `that language isn't available`, `not_found`), so an app that finds a locale missing returns the variable and `errors.T` shows it in the person's language and an API writer maps it to 404. `Translator.Locale` keeps `(Locale, bool)`; `errors.Is`, `errors.Unwrap` and every `Error()` are unchanged. The key is permanent. |
 | 2026-12-22 | **Offered locales** (§6.4; [issue 18](https://github.com/epistemer/i18n/issues/18)). `SetOffered(code, on)` says whether visitors are given a locale, and `Offered()` lists those that are, the default first. `Middleware`, `Match` and `ParseAcceptLanguage` choose among them only, and `Cookie` and `SetCookie` refuse the others with `ErrUnknownLocale`; every other call sees every locale, and texts resolve as before. The default locale is always offered: turning it off is `ErrDefaultLocale`, a new variable whose errors are public as in §8.5. Before this, a locale was served from the moment it was created, and the only way to take it back deleted its texts. A field on `Locale` was considered and not chosen: a caller that builds a `Locale` to change its name would offer the language again by leaving the field out. The API was proposed by Claude and approved by epistemer as written in the issue; Claude chose the `errors.i18n.default_locale` key, text and kind, and `ErrUnknownLocale` for an invalid code. With nobody calling `SetOffered`, nothing changes. In effect from v0.6.0 |
 | 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.7.0 |
+| 2026-12-26 | **Amendment I4: plural texts and translation files** (§14, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. Not built yet; it takes effect with the releases of roadmap M7 |
 
 ---
 
-## 14. Proposed amendment I4: plural texts and translation files
+## 14. Amendment I4: plural texts and translation files
 
-> Status: **proposed on 2026-12-26, not locked, not built.** epistemer asked
-> for plural forms, then PO, then XLIFF, designed as one API. Nothing in §1 to
-> §13 changes until this section is locked; it's then folded into them. The
-> facts behind the choices are in [ADR 0004](adr/0004-plurals-and-files.md).
+> Status: **locked by epistemer on 2026-12-26, not built yet.** Plural forms
+> come first, then PO, then XLIFF ([roadmap M7](roadmap.md#m7-plural-texts-and-translation-files)).
+> No release has any of it: §1 to §13 describe what the package does today, and
+> each release folds its part of this section into them. The facts behind the
+> choices are in [ADR 0004](adr/0004-plurals-and-files.md).
 
 ### 14.1 Declaring and calling a plural text
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-The order of work up to v0.1.0, then v0.2.0, then what is proposed next, then
+The order of work up to v0.1.0, then v0.2.0, then what comes next, then
 the ideas parked for after v1. The contract is the locked
 [interface](interface.md); how it's built is in
 [implementation.md](implementation.md). Progress is logged in
@@ -158,14 +158,14 @@ M6.4 on its `v0.1.0`.
   module proxy, and the driver finds the generator from that version in an
   app that only requires i18n.
 
-## Proposed
+## Next
 
-### M7. Plural texts and translation files (proposed)
+### M7. Plural texts and translation files
 
-Amendment I4 ([interface §14](interface.md#14-proposed-amendment-i4-plural-texts-and-translation-files),
-[ADR 0004](adr/0004-plurals-and-files.md)). epistemer set the order on
-2026-12-26: plural forms, then PO, then XLIFF. Not a priority. Nothing starts
-before the amendment is locked. Each item is a release of its own.
+Amendment I4 ([interface §14](interface.md#14-amendment-i4-plural-texts-and-translation-files),
+[ADR 0004](adr/0004-plurals-and-files.md)), locked by epistemer on 2026-12-26
+with its order: plural forms, then PO, then XLIFF. **Not started, and not a
+priority:** other neozp work goes first. Each item is a release of its own.
 
 - [ ] **M7.1** Plural texts: `Plural`, `Forms`, `Counted`, `SetForms`,
   `FormsOf`, `Entry.Stale`, and the generated CLDR table.
@@ -188,7 +188,7 @@ before the amendment is locked. Each item is a release of its own.
 
 - **Why:** when a key's English text changes, translations made from the old
   text go stale without anyone noticing.
-- **Proposed in M7.1 and M7.2:** `Entry.Stale` marks them, an export can pick
+- **Planned in M7.1 and M7.2:** `Entry.Stale` marks them, an export can pick
   them, and saving the same text again confirms one.
 - **Open:** whether every source change should mark them (a typo fix
   shouldn't send every locale back).
@@ -212,7 +212,7 @@ before the amendment is locked. Each item is a release of its own.
 
 ### Import and export
 
-Plural forms, PO and XLIFF 2.0 are [M7](#m7-plural-texts-and-translation-files-proposed).
+Plural forms, PO and XLIFF 2.0 are [M7](#m7-plural-texts-and-translation-files).
 What they leave out:
 
 - **XLIFF 1.2:** when a translator's tool reads nothing newer.

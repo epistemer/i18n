@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | Date | 2026-12-26 |
-| Status | Proposed, with amendment I4 (interface §14) |
+| Status | Accepted, with amendment I4 (interface §14) |
 | Roadmap items | M7.1-M7.3 |
-| Deciders | epistemer chose the scope and the order: plural forms, PO, XLIFF. The rest is Claude's proposal |
+| Deciders | epistemer chose the scope and the order: plural forms, PO, XLIFF, and locked the API on 2026-12-26. The rest was decided by Claude; overturnable |
 
 ## Context
 
-Interface §14 proposes what a developer writes. This record holds what it
+Interface §14 says what a developer writes. This record holds what it
 rests on: where the plural rules come from, how the forms are stored, and how
 each format was checked with real tools. The checks used hand-written sample
 files. No reader or writer exists yet.
