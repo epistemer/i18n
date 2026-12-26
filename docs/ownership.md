@@ -36,11 +36,10 @@
    gets back, beyond a clarification: new or changed exported API, behaviour an
    application can see, and any change to decisions D1–D13 or to the
    principles in interface §1. Claude brings a recommendation.
-2. **Anything Claude lacks permission for.** Work outside this repository (such
-   as zp, its staging and its production), your accounts, GitHub settings such
-   as creating the `epistemer/i18n` repository, tokens and paid services,
-   speaking for you to other people, and operations the safety checks block,
-   such as deleting branches or rewriting history.
+2. **Anything Claude lacks permission for.** Work outside this repository, your
+   accounts, GitHub settings such as creating the `epistemer/i18n` repository,
+   tokens and paid services, speaking for you to other people, and operations
+   the safety checks block, such as deleting branches or rewriting history.
 
 ## How you follow along
 

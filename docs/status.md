@@ -87,8 +87,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   `Success(i18n.Static(L10nReviewed.T(ctx, n)))`. That pattern appears 8
   times in the example app, and ui hand-wrote `pagerLabel` for the same job.
 - **Decided by you (2026-12-11):**
-  - `With` lives on what `Key` returns, which is now `*Translatable` (zp's
-    name), not in the `Ter` or `TKer` interfaces. Those are implemented in
+  - `With` lives on what `Key` returns, which is now `*Translatable`,
+    not in the `Ter` or `TKer` interfaces. Those are implemented in
     errors, ui, handlers, auth and models, and would all have broken.
   - It returns a `Ter`. A `TKer` would have let handlers' flash keep the key
     and drop the arguments.
@@ -99,8 +99,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   `With(t, args...)`, tests in two locales, a godoc example, amendment I3 in
   interface §3.2 and §13, the README, the CHANGELOG and the `i18n` skill.
   Every neozp module that requires i18n builds and vets against it (errors,
-  models, handlers, ui, auth, messages, the example app, cfgx's zp example),
-  and the example's `talks.go` compiles with `L10nReviewed.With(n)`.
+  models, handlers, ui, auth, messages, the example app, cfgx's backend
+  example), and the example's `talks.go` compiles with `L10nReviewed.With(n)`.
 - **Reviewed:** not cross-family this time. Every Gemini tier and agy's
   Orchestrator were in quota cooldown for about 70 hours, so the advisor
   reviewed it. I fixed all three of its findings:
@@ -262,8 +262,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
     query refuses one key with two texts, a var or path twice in a package,
     and one directory with two package names, naming the producers. Tests
     live in the nested module `labels/` (genx's `genxtest.Render`), so the
-    core never requires genx. The labels of cfgx's zp example render to the
-    same 117 lines of declarations as the file `App.I18n()` wrote.
+    core never requires genx. The labels of cfgx's backend example render to
+    the same 117 lines of declarations as the file `App.I18n()` wrote.
   - **M6.3** ([PR #9](https://github.com/epistemer/i18n/pull/9)):
     `examples/basic` generates through genx: cfgx's `App.Labels()` writes
     the labels, this generator writes the Go. Its test fails on a stale
@@ -303,9 +303,9 @@ taken for you, what's next, and what's waiting on you. The terms are in
   - `labels/v1` belongs to the driver's documents, not to i18n.
   - `meta` bytes for labels wait for the routes generator.
 - **Checked:** a prototype (one jq query, one Go template; both are in the
-  ADR) rendered the 62 labels of cfgx's zp example with the same 117 lines of
-  declarations as cfgx's file. It also merged two files for one package and
-  stopped on both checks.
+  ADR) rendered the 62 labels of cfgx's backend example with the same 117
+  lines of declarations as cfgx's file. It also merged two files for one
+  package and stopped on both checks.
 - **Not reviewed yet:** this session ran in Claude's cloud workspace, which
   can't reach agy, so Gemini hasn't seen the ADR. The PR is the place for
   that review.
@@ -323,8 +323,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   gotchas. `reference.md` lists every identifier. Every API claim in it was
   compiled against v0.1.0 from the module proxy. Your global CLAUDE.md points
   to it.
-- **Corrected:** the previous entry asked whether to move zp onto the
-  library. That's not a question: neozp is built from scratch.
+- **Corrected:** the previous entry asked whether to move an existing
+  app onto the library. That's out of scope: neozp is built from scratch.
 - **Next:** unchanged. The Argon (High) whole-repo review once its quota
   returns, then the roadmap's "Later" list.
 - **Waiting on you:** nothing beyond deleting the merged branches.
@@ -333,7 +333,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
 
 - **Landed:**
   - **M2** ([PR #3](https://github.com/epistemer/i18n/pull/3)): locale
-    management, `Set`, `Reset`, `Search`, orphans. The four zp regression
+    management, `Set`, `Reset`, `Search`, orphans. The four regression
     tests pass. `Search` over 1,850 keys takes about 3.6 ms.
   - **M3** ([PR #4](https://github.com/epistemer/i18n/pull/4)): the
     middleware (one read per request, `Vary` whenever the header takes part)
@@ -373,9 +373,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   review the Flash runs couldn't replace.
 - **Waiting on you:** deleting the merged branches (`m0-foundations` through
   `m5-release`), which the safety checks leave to you. (An earlier version
-  of this entry asked whether to move zp onto the library. That was wrong:
-  zp isn't ported. neozp is built from scratch, and zp's business side moves
-  over in one go once the framework is mature.)
+  of this entry asked whether to move an existing app onto the library. That
+  was wrong: it's out of scope, because neozp is built from scratch.)
 
 ## 2026-11-12: M0 and M1, the read path
 
@@ -426,17 +425,15 @@ taken for you, what's next, and what's waiting on you. The terms are in
 - **Next:** M0. The module, CI, and ADR 0001 on protobuf generation.
 - **Waiting on you:** nothing.
 
-## 2026-11-12: study of zp's i18n, draft interface, ownership
+## 2026-11-12: draft interface, ownership
 
 - **Landed:** the first commit of the repository: [interface.md](interface.md)
   (draft, not locked), [roadmap.md](roadmap.md) (the ideas parked for after
   v1), this log, [ownership.md](ownership.md), a README and the MIT license.
-- **Learned from zp (master):** keys are package-level `Key` vars, about 1,850
-  of them, ~1,600 generated from tables, errors, routes and enums. Translations
-  live only in production's bbolt, typed by hand, and double as white-labeling.
-  Four bugs were confirmed with a throwaway test: changed English defaults never
-  reach the store, rollbacks delete translations, a `%` in a translation breaks
-  the text, and restoring a route key returns its meta bytes.
+- **Four failures to rule out,** each with a regression test: a changed English
+  default that never reaches the store, a rollback that deletes translations, a
+  `%` in a translation that breaks the text, and restoring a key that returns
+  its meta bytes.
 - **Decided by you:** the database wins over the code; record edits and their
   base text; format only with `args`; split source and default locale; bbolt
   read directly (it measured about 1.3 µs per lookup); protobuf for records;

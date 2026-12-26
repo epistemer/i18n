@@ -22,7 +22,7 @@ the rule costs:
   i18n. Nothing pins the API it targets, and a change here wouldn't show up in
   cfgx until an example failed to build.
 - Every later neozp generator (models, enums, routes) would carry the same
-  template. In zp, four generators did.
+  template.
 - Nothing sees every key before the app starts. A key declared with two
   different texts is caught by `Load`, at startup (interface §3.1, §9).
 
@@ -135,10 +135,10 @@ reported when code is generated.
 On 2026-11-13 the query and template below were run with jq 1.7 and Go's
 `text/template` and `go/format`:
 
-- On the 62 labels of cfgx's `examples/zp` (48 with a variable), copied by
+- On the 62 labels of cfgx's `examples/backend` (48 with a variable), copied by
   a script from cfgx's generated file into a `labels/v1` file, the result
   has the same 117 lines of declarations as the `zz_settings_i18n.go` cfgx
-  writes at commit `5a1759c`. Only comments differ.
+  wrote then. Only comments differ.
 - Two files for one package were merged, a second package got its own file,
   and both checks stopped the run with their message.
 
@@ -205,7 +205,7 @@ func L10n(path string) i18n.TKer { return l10n[path] }
 
 ### Not in this version
 
-- **`meta`.** `Key` takes meta bytes, and zp's route labels use them.
+- **`meta`.** `Key` takes meta bytes, and route labels need them.
   `labels/v1` will gain an optional `meta` field when a routes generator
   needs it; until then the generator writes none.
 - **Errors.** They wait on the errors redesign (D11).

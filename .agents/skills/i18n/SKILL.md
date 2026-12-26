@@ -92,15 +92,15 @@ Dotted, lowercase namespaces, stable forever:
 |---|---|---|
 | Page text | `page.<page>.<name>` | `page.orders.title` |
 | Shared components | `component.<component>.<name>` | `component.pagination.next` |
-| Table and column labels (generated) | `table.<table>[.<Field>]` | `table.zp_user.User_CreatedAt` |
+| Table and column labels (generated) | `table.<table>[.<Field>]` | `table.shop_order.Order_CreatedAt` |
 | Enum values (generated) | `enum.<type>.<value>` | `enum.order_status.paid` |
 | Routes (generated, with meta) | `route.<key>` | `route.orders.index` |
 | Settings labels (cfgx's `App.Labels`, through genx) | `settings.<path>`, enum values `settings.<key path>.<value>` | `settings.server.port` |
 | Model field labels | `model.<type>.fields.<field>` | `model.points.fields.value` |
 | Branding (white-label) | `branding.<name>` | `branding.title` |
-| Emails, notifications | `emails.<flow>.<part>`, `push.<flow>.<part>` | `emails.accept_merchant.subject` |
+| Emails, notifications | `emails.<flow>.<part>`, `push.<flow>.<part>` | `emails.order_shipped.subject` |
 
-**A key is permanent once anything stores it** (a journal row that holds its
+**A key is permanent once anything stores it** (a stored record that holds its
 name, say). Renaming a key creates a new key. The old one becomes an orphan,
 and its translations stay behind under the old name.
 
@@ -217,7 +217,7 @@ Background jobs, emails and push notifications have no middleware. Attach
 the recipient's locale yourself:
 
 ```go
-ctx = i18n.WithContext(ctx, tr, tr.Match(merchant.RegistrationLocale))
+ctx = i18n.WithContext(ctx, tr, tr.Match(customer.Locale))
 subject := L10nAcceptedSubject.T(ctx)
 ```
 

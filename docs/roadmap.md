@@ -67,7 +67,7 @@ A milestone is done when every item meets its done-when.
   *Done when:* tests cover canonical codes on every entry point, the source
   locale's protections, and deleting the configured default.
 - [x] **M2.2** `Set` and `Reset`, with base records and the fit check.
-  *Done when:* the four zp regression tests pass (implementation §10),
+  *Done when:* the four regression tests pass (implementation §10),
   `-race` passes with concurrent `T`, `Set` and `Reset`, and a misfit `Set` is
   rejected with `ErrFormat`.
 - [x] **M2.3** `Search`, `Orphans`, `Prune`, and `Entry.Misfit`.
@@ -138,9 +138,9 @@ M6.4 on its `v0.1.0`.
 - [x] **M6.1** The `labels` generator: the metafile and the template, placed
   where the driver's discovery spike says, with tests in a nested module (as
   ADR 0002 does for cfgx) so the core never requires the driver.
-  *Done when:* rendering the labels of cfgx's zp example gives the same
-  declarations as the file cfgx's `App.I18n()` wrote (the fixture is copied
-  from cfgx at commit `5a1759c`), and golden tests cover two label files for
+  *Done when:* rendering the labels of cfgx's backend example gives the
+  same declarations as the file cfgx's `App.I18n()` wrote (the fixture is
+  copied from cfgx), and golden tests cover two label files for
   one package, several packages, a label with neither `var` nor `path`, a
   package where no label has a path, and text that needs quoting.
 - [x] **M6.2** The checks: one key has one text across the app; in a
@@ -195,7 +195,7 @@ priority:** other neozp work goes first. Each item is a release of its own.
 
 ### Locale-aware numbers and dates
 
-- **Why:** zp's `StaticDate` always prints `2006-01-02`, and numbers always use
+- **Why:** `StaticDate` always prints `2006-01-02`, and numbers always use
   Western digits and separators, whatever the locale. Month and day names
   already exist as keys (`component.form.months.*`, `component.form.days.*`).
 - **Sketch:** formatting helpers that read the locale from the context, for
@@ -228,10 +228,10 @@ are public, and github.com/epistemer/errors shows them with their kinds.
 **Done in v0.5.0** (amendment I2, neozp D13, Confab's F35): `ErrUnknownLocale`
 is public itself, so an app that finds a locale missing returns it.
 
-- **Why:** this waited on the errors redesign. In zp, `errors.T` needs an exact
-  `err.Error()` match, so a wrapped error shows "unknown error occurred". The
-  API also returns the English `err.Error()` whatever language the client asks
-  for.
+- **Why:** this waited on the errors redesign. A translation found by an
+  exact match on `err.Error()` is lost once the error is wrapped, and an API
+  that returns `err.Error()` answers in English whatever language the client
+  asks for.
 - **Sketch:** errors that carry their own key (implement `Ter`), found by
   walking the wrap chain. The API would return the translated message plus the
   stable key.
@@ -255,8 +255,9 @@ is public itself, so an app that finds a locale missing returns it.
 - **Why:** measured with bbolt v1.5.0 on 4 cores: a lookup in its own read
   transaction takes about 1.3 µs, and the transaction is about 0.9 µs of that.
   Read transactions also serialize on bbolt's meta lock, so extra cores barely
-  add throughput (about 10% more going from 1 to 4). None of this matters at zp's
-  scale, where a page with 200 labels spends about 0.3 ms in lookups.
+  add throughput (about 10% more going from 1 to 4). None of this
+  matters for an ordinary page: one with 200 labels spends about 0.3 ms in
+  lookups.
 - **Sketch:** one read transaction per request, opened on first use and closed
   when the request ends. Worth it only if lookups ever show up in a profile.
 
@@ -269,8 +270,8 @@ is public itself, so an app that finds a locale missing returns it.
 
 ### Renaming keys
 
-- **Why:** keys are permanent because stored data refers to them. zp's
-  journals store `acounting.gl.*` keys, typo included.
+- **Why:** keys are permanent because stored data refers to them, so
+  a typo in one stays.
 - **Sketch:** a migration that moves a key's translations and edit records to a
   new key. The app runs it alongside its own data migration.
 

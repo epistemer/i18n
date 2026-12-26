@@ -99,8 +99,8 @@ func Key(key, text string, meta ...byte) *Translatable // implements TKer; see �
 
 - `text` is the default in the source locale.
 - `meta` is opaque bytes stored with the key, once per key (not per locale).
-  Search returns it (§8.3). zp uses it for route details, so global search
-  matches route names in the user's language.
+  Search returns it (§8.3). A route key can hold its route's details there,
+  so a search over routes matches their names in the user's language.
 - **Call `Key` only in package-level variable initializers.** `Load` freezes
   the registry, and `Key` panics after that with a message naming the key.
   Package initialization finishes before `main` or any test runs, so the
@@ -181,7 +181,7 @@ func StaticInt64(n int64) Ter
 func StaticFloat64(f float64, fmt byte, prec, bitSize int) Ter
 func StaticBool(b bool) Ter
 func StaticDate(t time.Time) Ter              // time.DateOnly
-func StaticStringer(s fmt.Stringer) Ter       // replaces zp's StaticDecimal
+func StaticStringer(s fmt.Stringer) Ter       // any type with a String method
 func StaticOptionalInt(n *int, none string) Ter
 func StaticOptionalInt32(n *int32, none string) Ter
 func StaticOptionalInt64(n *int64, none string) Ter
@@ -194,14 +194,15 @@ func DynamicWrap(key string) *Translatable // a handle for a key known only at r
 ```
 
 `Dynamic` and `DynamicWrap` look up a key by name when the name is only known at
-runtime, such as a journal that stores the key of its name. The key itself is
+runtime, such as a record that stores the key of its name. The key itself is
 still registered with `Key` somewhere, which is what makes it editable and
 keeps it out of the orphans. Text that people create as data (a category's
 name, say) isn't a translation key. Keys stored in data are permanent:
 renaming one is a new key ([roadmap](roadmap.md#renaming-keys)).
 
-zp's `StaticDecimal` and `StaticDecimalOtional` stay in the app, because they
-pull in shopspring/decimal. A `decimal.Decimal` works with `StaticStringer`.
+A number type from another package has no function of its own here, because it
+would pull that package in. One with a `String` method works with
+`StaticStringer`.
 
 ### 3.4 Generated labels: the `labels` generator
 
@@ -316,7 +317,7 @@ restart.
 // internal/settings/schema
 var I18n = i18nschema.Group()
 var Bolt = dsl.Path("bolt", "Store file").Default("app.db")
-var App = dsl.App("zp", "...", I18n, dsl.Group("storage", "Storage", Bolt) /* , ... */).Store(Bolt)
+var App = dsl.App("shop", "...", I18n, dsl.Group("storage", "Storage", Bolt) /* , ... */).Store(Bolt)
 var Serve = dsl.Command("Serve").Uses(I18n /* , ... */)
 
 // the app
@@ -396,12 +397,12 @@ func T(ctx context.Context, key string, args ...any) string // a key by name (§
 
 - `TKer.T(ctx)` with no translator in `ctx` returns the code's text. That's
   what tests and early startup code see.
-- Outside a request, for example an email to a merchant in the language the
-  merchant registered with, attach a locale yourself. `Match` (§6.2) picks the
+- Outside a request, for example an email to a customer in the language the
+  customer chose, attach a locale yourself. `Match` (§6.2) picks the
   closest offered locale for a code:
 
 ```go
-ctx = i18n.WithContext(ctx, tr, tr.Match(merchant.RegistrationLocale))
+ctx = i18n.WithContext(ctx, tr, tr.Match(customer.Locale))
 subject := L10nAcceptedSubject.T(ctx)
 ```
 
@@ -541,7 +542,7 @@ func (t *Translator) Reset(code, key string) (string, error) // removes the over
   for other locales, the code's text for the source locale. That record is what
   "needs review" will build on ([roadmap](roadmap.md)).
 - `Set` accepts registered keys only. Orphaned keys can be read but not edited.
-- `Reset` is zp's "restore default". With the override gone, the resolution
+- `Reset` restores the default. With the override gone, the resolution
   order applies again.
 - Each write is one bbolt transaction (about 2.4 ms with fsync).
 
@@ -579,7 +580,7 @@ func (t *Translator) Search(code string, q Query) ([]Entry, error) // sorted by 
 `Search` runs in one read transaction and walks the catalog once, applying
 `Offset` and `Limit` as it goes. A read transaction doesn't block edits.
 
-This one call covers both of zp's needs:
+This one call covers two needs:
 - **The editor:** `Contains` set to the search box.
 - **Global search over routes:** `Prefix: "route."`, with `Match` decoding
   `Meta` and filtering, for example to searchable routes only.
@@ -711,8 +712,8 @@ Both use the process's registry, so a component test sees the app's real keys.
 - Locale-aware numbers and dates, translation files in the repository,
   fallback chains beyond the base language ([roadmap](roadmap.md)). Plural
   forms, import and export were here until amendment I4 (§14).
-- Reading zp's existing store layout. Moving zp's data is a one-off migration
-  for the app, written against the layout in implementation.md.
+- Reading another library's store. Moving existing translations over is a
+  one-off migration for the app, written against the layout in implementation.md.
 - Reading an app's schema. The packages that own tables, enums, routes and
   settings write `labels/v1` files; i18n only turns them into keys (§3.4).
 
@@ -1060,23 +1061,3 @@ a format package outside this module.
 - Ordinals ("3rd"), decimals and gender.
 - XLIFF 1.2, and 2.2's own plural module ([roadmap](roadmap.md#import-and-export)).
 - The upload page. It's the app's, as the editor is (§11).
-
----
-
-## Appendix: from zp
-
-| zp | Here | Note |
-|----|------|------|
-| `i18n.I18n` | `i18n.Translator` | Avoids `i18n.I18n` |
-| `New(cfgs I18nCfgs, errorRegistry)` | `New(db, source, cfg, opts...)` | DB passed in, not read from config; no error registry |
-| `GetDefaultCode()` | `Default()` / `Source()` | The two meanings separated |
-| `GetCodes()`, `GetLocaleByCode` | `Locales()`, `Locale(code)` | |
-| `CreateCode`, `DeleteCode` | `CreateLocale`, `DeleteLocale` | New locales start empty instead of copying the default bucket |
-| `UpdateTranslation` | `Set` | Checks verbs, records the base text |
-| `RestoreDefault` | `Reset` | No longer returns meta bytes as text |
-| `SearchValues`, `PrefixKeySearch` | `Search(code, Query)` | Also searches keys and source text |
-| `*zproto.Locale` | `Locale` | `IsRtl` → `RTL` |
-| `Dynamic(key, args...)` | `Dynamic(key)` | zp's `args` were never used |
-| `StaticDecimal`, `StaticDecimalOtional` | `StaticStringer`, or the app | |
-| `middleware.LocalesMiddleware(i, "ar")` | `tr.Middleware(IgnoreAcceptLanguage())` + config | The hard-coded locale is gone |
-| `Key` after `Load` panics on a nil map | `Key` after `Load` panics with a message | `Load` can run more than once per process |
