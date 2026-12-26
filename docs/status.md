@@ -4,6 +4,19 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-26: plural texts, PO and XLIFF designed and locked (amendment I4)
+
+- **Asked by you:** plural forms, then PO, then XLIFF, as one design you see
+  before any code. Not a priority.
+- **Landed:** the design only. [Interface §14](interface.md#14-amendment-i4-plural-texts-and-translation-files)
+  has the API and a sample of each file, [ADR 0004](adr/0004-plurals-and-files.md)
+  the choices and what the tools did with sample files, and the roadmap has
+  M7. Its "JSON first" is gone: PO comes first.
+- **Decided by you:** §14 is locked as written.
+- **Next:** a design review by the other model family, then the merge. M7
+  isn't started: other neozp work goes first.
+- **Waiting on you:** nothing.
+
 ## 2026-12-22: `With` brought up to date (v0.7.0)
 
 - **Landed:** main merged into pull request 16, which had waited since
