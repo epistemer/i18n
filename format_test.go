@@ -86,6 +86,35 @@ func TestParseSignature(t *testing.T) {
 	}
 }
 
+// A text counts as a format when a directive in it can't be a plain percent
+// sign (interface §5.2).
+func TestIsFormat(t *testing.T) {
+	for text, want := range map[string]bool{
+		"":           false,
+		"Orders":     false,
+		"100%":       false,
+		"100%%":      false,
+		"50% off":    false, // the verb o with a space flag
+		"50%+ off":   false,
+		"10%!":       false, // no such verb
+		"50%-off":    false, // '-' without a width does nothing
+		"%d":         true,
+		"%+d":        true,
+		"%05d":       true,
+		"%-5d":       true,
+		"%-*d":       true,
+		"%[2]s":      true,
+		"%.1f%%":     true,
+		"%d, 50%":    true,
+		"5% of % d":  false,
+		"50% off %s": true,
+	} {
+		if got := parseSignature(text).isFormat(); got != want {
+			t.Errorf("isFormat(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
 func TestFormatVerbs(t *testing.T) {
 	tests := []struct {
 		format string
