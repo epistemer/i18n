@@ -1,7 +1,8 @@
 # Roadmap
 
-The order of work up to v0.1.0, then v0.2.0, then the ideas parked for after
-v1. The contract is the locked [interface](interface.md); how it's built is in
+The order of work up to v0.1.0, then v0.2.0, then what is proposed next, then
+the ideas parked for after v1. The contract is the locked
+[interface](interface.md); how it's built is in
 [implementation.md](implementation.md). Progress is logged in
 [status.md](status.md).
 
@@ -157,27 +158,40 @@ M6.4 on its `v0.1.0`.
   module proxy, and the driver finds the generator from that version in an
   app that only requires i18n.
 
+## Proposed
+
+### M7. Plural texts and translation files (proposed)
+
+Amendment I4 ([interface §14](interface.md#14-proposed-amendment-i4-plural-texts-and-translation-files),
+[ADR 0004](adr/0004-plurals-and-files.md)). epistemer set the order on
+2026-12-26: plural forms, then PO, then XLIFF. Not a priority. Nothing starts
+before the amendment is locked. Each item is a release of its own.
+
+- [ ] **M7.1** Plural texts: `Plural`, `Forms`, `Counted`, `SetForms`,
+  `FormsOf`, `Entry.Stale`, and the generated CLDR table.
+  *Done when:* CLDR's own sample numbers pass for every language; a key that
+  goes from `Key` to `Plural` and back, or through a rollback, loses no
+  translation; and `Load` lists every wrong form at once.
+- [ ] **M7.2** PO: `Export`, `Preview`, `Import` and the package `po`.
+  *Done when:* an exported file passes `msgfmt -c`, comes back through Poedit
+  and translate-toolkit with nothing to save, and tests cover each kind of
+  change, an edit between preview and import, and a file whose plural rule was
+  rewritten.
+- [ ] **M7.3** XLIFF: the package `xliff`.
+  *Done when:* an exported file validates against the 2.0 core schema, comes
+  back the same way with nothing to save, a reordered placeholder imports with
+  explicit indexes, and the reader is fuzzed.
+
 ## Later
 
 ### "Needs review" for translations whose source changed
 
 - **Why:** when a key's English text changes, translations made from the old
   text go stale without anyone noticing.
-- **Sketch:** v1 already stores, per key and locale, the source text each value
-  was based on. A value whose base differs from today's source needs review.
-  Editing or confirming it clears that state.
-- **Open:** whether every source change should trigger a review (a typo fix
-  shouldn't send every locale back), and how a translator confirms a value
-  without editing it.
-
-### Plural forms
-
-- **Why:** text with a count ("3 transactions") needs each language's plural
-  rules. Arabic has six CLDR categories (zero, one, two, few, many, other), and
-  `Sprintf` can't express them. zp has no counted text yet.
-- **Sketch:** a plural key that stores one value per CLDR category, picked by
-  the count when `T` runs. The rules would come from
-  `golang.org/x/text/feature/plural` or generated CLDR tables.
+- **Proposed in M7.1 and M7.2:** `Entry.Stale` marks them, an export can pick
+  them, and saving the same text again confirms one.
+- **Open:** whether every source change should mark them (a typo fix
+  shouldn't send every locale back).
 
 ### Locale-aware numbers and dates
 
@@ -198,11 +212,14 @@ M6.4 on its `v0.1.0`.
 
 ### Import and export
 
-- **Why:** to hand strings to a translator, or to move translations between
-  deployments.
-- **Sketch:** JSON first, then PO, XLIFF or CSV if a translator needs one.
-  Imports follow the same rule as committed files: edited values win. A dry run
-  shows what would change.
+Plural forms, PO and XLIFF 2.0 are [M7](#m7-plural-texts-and-translation-files-proposed).
+What they leave out:
+
+- **XLIFF 1.2:** when a translator's tool reads nothing newer.
+- **XLIFF 2.2's plural module:** when its schema accepts its own attributes
+  and more than one tool edits them ([ADR 0004](adr/0004-plurals-and-files.md)).
+- **CSV or JSON:** when someone needs one. Neither has an agreed layout, and
+  `Translations` lets an app write its own.
 
 ### Errors
 

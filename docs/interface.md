@@ -743,6 +743,324 @@ Both use the process's registry, so a component test sees the app's real keys.
 
 ---
 
+## 14. Proposed amendment I4: plural texts and translation files
+
+> Status: **proposed on 2026-12-26, not locked, not built.** epistemer asked
+> for plural forms, then PO, then XLIFF, designed as one API. Nothing in §1 to
+> §13 changes until this section is locked; it's then folded into them. The
+> facts behind the choices are in [ADR 0004](adr/0004-plurals-and-files.md).
+
+### 14.1 Declaring and calling a plural text
+
+```go
+var L10nBooks = i18n.Plural("page.cart.books", i18n.Forms{
+	One:   "%d book",
+	Other: "%d books",
+})
+
+L10nBooks.T(ctx, 3)                   // "3 books"
+components.Badge(L10nBooks.With(len(books))) // a Ter
+```
+
+```go
+type Forms struct{ Zero, One, Two, Few, Many, Other string }
+
+func Plural(key string, text Forms, meta ...byte) *Counted
+
+type Counted struct{ /* unexported */ }
+func (c *Counted) K() string
+func (c *Counted) T(ctx context.Context, n int, args ...any) string
+func (c *Counted) With(n int, args ...any) Ter
+```
+
+- `Forms` has a field for each of CLDR's six plural categories. A language
+  uses some of them: English `One` and `Other`, Arabic all six.
+- **The count can't be forgotten.** `T` takes it as a parameter of its own, so
+  a call without one doesn't compile. A `Counted` isn't a `Ter`, so it can't be
+  handed to a component either, until `With` gives it a count.
+- `n` is the text's first argument, and `args` follow it: in
+  `"%[2]s bought %[1]d books"`, `%[1]d` is the count.
+- **A form for a single number may leave the count out:** English `One` can be
+  `"One book"`. It's formatted without arguments when it uses none. A form that
+  several numbers share must show the count: Russian `One` is 1, 21, 31 and
+  so on, so "one book" would be wrong for 21.
+- **Checked by `Load`,** with the registry's other problems (§9): a form that
+  the source language needs and isn't given, a form it doesn't use, and forms
+  whose verbs disagree. All of them are listed at once.
+- `n` is a whole number. A negative one uses the form of its absolute value.
+  Counts with decimals aren't covered.
+- The rules come from CLDR, generated into the package, so the core gains no
+  dependency. A language that CLDR doesn't list has one form, `Other`.
+- Eleven locales, French and Spanish among them, have a form that whole
+  numbers use only at exact millions. It's folded into `Other`, as gettext and
+  Poedit do.
+
+### 14.2 What a visitor sees
+
+Resolution is §5.1's, with one addition: **the language a text is written in
+picks its form.** An Arabic visitor who gets the untranslated English for 2
+sees English's `Other`, "2 books", because English has no form for two.
+
+- A translation holds all its forms or none, so a page never mixes two
+  languages by count.
+- `Dynamic`, `DynamicWrap` and `T(ctx, key, ...)` reach a plural key by name:
+  a whole number as the first argument is the count. Without one, they give
+  the `Other` form unformatted.
+
+### 14.3 Editing
+
+```go
+func (t *Translator) SetForms(code, key string, text Forms) error // Set's errors, and ErrForms
+
+func FormsOf(code string) []FormUse // the forms a language uses, in CLDR's order
+type FormUse struct {
+	Form     Form
+	Examples []int // for the field's label: 3, 4, 5, 103
+	Single   bool  // one number only, so the count may be left out
+}
+
+type Form string // FormZero, FormOne, FormTwo, FormFew, FormMany, FormOther
+func (f Forms) Get(x Form) string
+func (f *Forms) Set(x Form, text string)
+
+type Entry struct {
+	// ... §8.2's fields, and:
+	Plural      bool
+	Forms       Forms // what T shows in this locale
+	SourceForms Forms
+	BaseForms   Forms
+	Stale       bool // the source text changed since this translation was made
+}
+```
+
+- `SetForms` wants every form that `FormsOf(code)` lists and no other. If one
+  is missing, `ErrForms` names the forms the language needs. All of them empty
+  is an edit that shows nothing, as `Set` with `""` is.
+- `Set` on a plural key is `ErrForms`: an editor that doesn't know plurals
+  can't replace six forms with one by accident. A plain key takes `SetForms`
+  with only `Other`.
+- `Reset` removes all the forms. `Search` looks in all of them. `Misfit` is
+  true when any form no longer fits.
+- `Text`, `Source` and `Base` hold one form of a plural entry (`Other`, or the
+  last form the language has), so today's editor pages still list it.
+- **`Stale` is for plain texts too.** It compares today's source text with the
+  stored `Base`, so it works on every translation already saved. It only marks:
+  `T` still shows the translation. Saving the same text again clears it.
+
+### 14.4 What happens to data stored today
+
+- Nothing is migrated. Plain texts are stored and read as before.
+- When a key changes from `Key` to `Plural`, its old translation still shows,
+  for every count, until someone saves forms for it. `"Orders: %d"` is right
+  for any number.
+- Rolling back to an older release shows that old translation again: `SetForms`
+  stores the forms next to it and leaves it in place, and an older release
+  ignores them. `Reset` removes both.
+
+### 14.5 Export and import
+
+The core turns a locale's texts into plain data and back. Two packages, `po`
+and `xliff`, turn that data into files. Neither format is known to the core,
+so anyone can add another in a package of their own.
+
+```go
+// Download
+f, err := tr.Export("ar", i18n.Query{Match: i18n.Untranslated})
+err = po.Write(w, f)
+
+// Upload: show what would change, then save it
+f, err := po.Read(r, maxBytes)
+changes, err := tr.Preview("ar", f)         // writes nothing
+changes, err = tr.Import("ar", f)           // one transaction
+changes, err = tr.Import("ar", f, "page.cart.books") // and take the file's text for this conflict
+```
+
+```go
+func (t *Translator) Export(code string, q Query) (Translations, error)
+func (t *Translator) Preview(code string, f Translations) (Changes, error)
+func (t *Translator) Import(code string, f Translations, overwrite ...string) (Changes, error)
+
+func Untranslated(e Entry) bool // for Query.Match
+func NeedsReview(e Entry) bool  // Stale or Misfit
+
+type Translations struct {
+	Source, Locale string
+	Exported       time.Time // zero when the file doesn't say
+	Units          []Unit
+}
+type Unit struct {
+	Key       string
+	Plural    bool
+	Source    Forms // what the source locale shows; a plain text is in Other
+	Previous  Forms // the source text a stale translation was made from
+	Text      Forms // the translation; empty when there is none
+	NeedsWork bool
+}
+
+// packages po and xliff
+func Write(w io.Writer, f i18n.Translations) error
+func Read(r io.Reader, limit int64) (i18n.Translations, error) // 0 means 16 MiB
+```
+
+`Export` takes `Search`'s `Query`: everything by default, `Untranslated`,
+`NeedsReview`, a prefix, or any function of an `Entry`.
+
+**The English in the file is the deployment's own:** what the source locale
+shows today, white-label edits included. A translator then translates what the
+deployment's visitors read. Exporting the source locale itself puts the code's
+text beside the deployment's edits, which moves a white-labeling from one
+deployment to another.
+
+```go
+type Change struct {
+	Key      string
+	Plural   bool
+	Kind     ChangeKind
+	Old, New Forms
+	Stale    bool  // made from a source text that has changed since the export
+	Err      error // why it's refused; public, like the Translator's other errors
+}
+type ChangeKind string // the kinds below
+type Changes []Change
+func (c Changes) Of(kind ChangeKind) Changes
+```
+
+| Kind | Meaning | Saved |
+|---|---|---|
+| `ChangeAdded` | the locale had no translation | yes |
+| `ChangeEdited` | the file's text replaces the one that was exported | yes |
+| `ChangeConfirmed` | the same text, kept for a source text that changed; it's no longer stale | yes |
+| `ChangeConflict` | someone edited the text after the export | only when named in `overwrite` |
+| `ChangeUnfinished` | the file marks it as needing work | no |
+| `ChangeRefused` | an unknown key, verbs that don't fit, missing forms | no |
+
+- **An edit made in the running app wins** over a file exported before it
+  (§1's first principle). The store already records when each edit was made,
+  and the file carries the time of the export. With no time in the file, every
+  text that would replace a different one is a conflict.
+- `overwrite` names keys instead of saying "all", so a conflict that appears
+  between the preview and the import is never overwritten unseen.
+- One bad entry doesn't stop the others. A file that can't be read, is too
+  large, or is for another language changes nothing.
+- An empty translation in a file means "not translated", in both formats. So
+  an import never deletes a translation, and a text hidden on purpose with `""`
+  (§12) is exported with a comment that says so, and stays hidden.
+- When the source text changed between export and import, the translation is
+  saved with the source text it was made from, so it's `Stale` at once.
+  Otherwise it records what `Set` would (§8.1).
+- A translation removed with `Reset` after the export comes back as
+  `ChangeAdded`. The preview shows it.
+
+### 14.6 The PO file
+
+Slovenian, which has four forms:
+
+```po
+msgid ""
+msgstr ""
+"Language: sl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 ? 2 : 3);\n"
+"X-I18n-Exported: 2026-12-26T04:00:00Z\n"
+
+#. Forms: 1, 101, 201 | 2, 102, 202 | 3, 4, 103 | 0, 5, 6, 7
+msgctxt "page.cart.books"
+msgid "%d book"
+msgid_plural "%d books"
+msgstr[0] "%d knjiga"
+msgstr[1] "%d knjigi"
+msgstr[2] "%d knjige"
+msgstr[3] "%d knjig"
+
+#, fuzzy, go-format
+#| msgid "Delivered to %s"
+msgctxt "page.order.delivered"
+msgid "Delivered to %s on %s"
+msgstr "Dostavljeno: %s"
+```
+
+- `msgctxt` is the key, `msgid` the source text, `msgstr` the translation.
+- `fuzzy` marks a translation that is stale or no longer fits, with the source
+  text it was made from. In Poedit that's "Needs work", and editing the text
+  or clearing the mark finishes it. Entries still fuzzy aren't imported.
+- **Forms are matched by the numbers they're for, not by position.** `Read`
+  runs the file's own `Plural-Forms` rule over sample numbers and compares it
+  with CLDR's, so a tool that rewrites the header with its own order still
+  imports correctly. A rule that can't be matched to the language refuses the
+  file (`ErrFilePlurals`).
+- `go-format` goes on plain texts with verbs. It isn't put on plural ones, or
+  on a translation that leaves an argument out with an index (§5.2), because
+  `msgfmt -c` refuses both. The import checks the verbs either way.
+- For a regional locale such as `ar-EG`, a stale entry has no previous
+  `msgid`: its translation may be based on the `ar` text, not on English.
+
+### 14.7 The XLIFF file
+
+Version 2.0's core, which every 2.x tool reads:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="sl">
+  <file id="i18n" xml:space="preserve">
+    <notes><note id="exported" category="i18n-exported">2026-12-26T04:00:00Z</note></notes>
+    <group id="g1" name="page.cart.books" type="i18n:plural">
+      <unit id="u1.one" name="page.cart.books[one]" type="i18n:one">
+        <notes><note>For the numbers 1, 101, 201</note></notes>
+        <segment state="translated">
+          <source><ph id="1" equiv="%d" disp="%d"/> book</source>
+          <target><ph id="1" equiv="%d" disp="%d"/> knjiga</target>
+        </segment>
+      </unit>
+      <!-- the same for two, few and other -->
+    </group>
+  </file>
+</xliff>
+```
+
+- A plain text is one `unit` with the key as its `name`. A plural text is a
+  `group` with a `unit` for each form of the target language. The source in
+  each is the source form for that category, or `Other` when it has none.
+- Verbs are placeholders (`<ph>`), so a translation tool can move them but not
+  break them. When a translator changes their order, `Read` writes the
+  explicit indexes (`%[2]d`) that `fmt` needs.
+- `state="initial"` with a translation means it needs work, as `fuzzy` does. A
+  segment with no `state` and a translation counts as finished, because some
+  tools fill in the translation and leave `state` out.
+
+### 14.8 Limits and safety
+
+- `Read` stops at `limit` bytes with `ErrFileSize`. The app passes its own
+  limit, from its settings.
+- Both readers take UTF-8 only. The XLIFF reader refuses a file with a
+  `DOCTYPE` and elements nested more than 32 deep, and never opens an address.
+- A PO file's plural rule is arithmetic on `n`, read by the package's own
+  small parser with a limit on its length and depth.
+
+### 14.9 New errors
+
+Public, as in §8.5:
+
+| Variable | Key | Code text | Argument | Kind |
+|---|---|---|---|---|
+| `ErrForms` | `errors.i18n.forms` | `this text needs these plural forms: %s` | the forms, such as `one, few, other` | `invalid` |
+| `ErrFileSize` | `errors.i18n.file_size` | `the file is larger than %s` | the limit | `invalid` |
+| `ErrFileSyntax` | `errors.i18n.file_syntax` | `the file can't be read at line %d` | the line | `invalid` |
+| `ErrFileLocale` | `errors.i18n.file_locale` | `the file is for the language %s` | the file's code | `invalid` |
+| `ErrFilePlurals` | `errors.i18n.file_plurals` | `the file's plural forms don't match the language %s` | the code | `invalid` |
+
+`func FileError(line int, detail string) error` makes an `ErrFileSyntax`, for
+a format package outside this module.
+
+### 14.10 Not included
+
+- The `labels` generator doesn't change: nothing generates counted texts
+  today, and its `L10n(path)` returns a `TKer`, which a `Counted` isn't.
+- Ordinals ("3rd"), decimals and gender.
+- XLIFF 1.2, and 2.2's own plural module ([roadmap](roadmap.md#import-and-export)).
+- The upload page. It's the app's, as the editor is (§11).
+
+---
+
 ## Appendix: from zp
 
 | zp | Here | Note |
