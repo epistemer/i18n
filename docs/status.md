@@ -18,8 +18,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   that are formats. `Set` runs on every text, and nothing told the two apart.
   Interface §5.2 said "when the code's text has verbs" without saying what
   counts as one.
-- **Why nothing caught it:** the regression test for a percent sign, from zp's
-  own bug, translates a text whose English has none. `FuzzFit` checks the
+- **Why nothing caught it:** the regression test for a percent sign, from an
+  app's bug, translates a text whose English has none. `FuzzFit` checks the
   other direction only: that what fits formats cleanly, not that what a
   translator writes is accepted. The skill called `50%` safe, which is true of
   showing it and wasn't of translating it.
