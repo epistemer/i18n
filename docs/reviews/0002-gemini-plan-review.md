@@ -15,7 +15,7 @@
 | REV-02 | critical | `Reset` resolving through a separate `View` reads the last committed state, not its own deletes | **Accepted.** `resolveTx` takes the transaction; `T` passes a `View`'s and `Reset` its own (§4) |
 | REV-03 | critical | `DynamicWrap` handles and unregistered names have no entry: `K()` and the fit check would dereference nil | **Accepted.** The handle stores its name; the resolver looks it up in the registry, then the catalog, and parses an orphan's signature on the spot (§3, §4) |
 | REV-04 | critical | `map[int]rune` keeps one verb per argument, but `"%[1]d (0x%[1]x)"` uses two | **Accepted.** A set of verbs per argument (§5) |
-| REV-05 | critical | M1.5 and M1.6 had done-whens that need `Set`, which comes in M2.2 | **Accepted.** M1 tests write buckets directly; the zp regression tests and the `Set` race test moved to M2.2 |
+| REV-05 | critical | M1.5 and M1.6 had done-whens that need `Set`, which comes in M2.2 | **Accepted.** M1 tests write buckets directly; the regression tests and the `Set` race test moved to M2.2 |
 | REV-06 | major | `Set`'s base for `ar-EG` skipped the `ar` translation | **Accepted.** The base is interface §5.1 steps 2–4 (§7) |
 | REV-07 | major | `Search` with a prefix didn't stop at the prefix's end | **Accepted.** The cursor stops at the first key without the prefix (§7) |
 | REV-08 | major | `Search` took default text from the catalog, which `T` never does | **Accepted.** It takes it from the registry, like `T` (§7) |

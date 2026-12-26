@@ -309,7 +309,7 @@ SameSite: Lax}`. `ClearCookie` writes the same name with `MaxAge: -1`.
   initialization.
 - `-race` on every test, including parallel `Load`s and `T` under concurrent
   `Set`.
-- Regression tests for the four zp bugs from 2026-11-12: a changed default
+- Regression tests for four failures listed on 2026-11-12: a changed default
   reaches unedited text; a rollback and roll forward keep overrides; `%` in
   text without `args`; `Reset` on a key with meta returns text only.
 - `FuzzFit` (§5).

@@ -23,7 +23,7 @@ comment. Nothing blocks v0.1.0.
 | Area | Identifiers | Notes |
 |------|-------------|-------|
 | Keys (§3) | `Key`, `Ter`, `Ker`, `TKer`, `Tfunc`, `Dynamic`, `DynamicWrap` | `Key` after `Load` panics with the key's name; conflicting duplicates fail `Load` all at once |
-| Adapters (§3.3) | `Static`, `StaticOptional`, `StaticInt`, `StaticInt32`, `StaticInt64`, `StaticFloat64`, `StaticBool`, `StaticDate`, `StaticStringer`, `StaticOptionalInt`, `StaticOptionalInt32`, `StaticOptionalInt64`, `StaticOptionalFloat64`, `NoneString` | `NoneString` is a mutable package variable, kept from zp. It's read at render time, so set it at startup |
+| Adapters (§3.3) | `Static`, `StaticOptional`, `StaticInt`, `StaticInt32`, `StaticInt64`, `StaticFloat64`, `StaticBool`, `StaticDate`, `StaticStringer`, `StaticOptionalInt`, `StaticOptionalInt32`, `StaticOptionalInt64`, `StaticOptionalFloat64`, `NoneString` | `NoneString` is a mutable package variable. It's read at render time, so set it at startup |
 | Setup (§4) | `Translator`, `New`, `(*Translator).Load`, `Config`, `Option`, `WithLogger`, `WithBucket`, `WithCookie` | `Option` exposes an unexported struct in its type, the usual functional-options pattern. An invalid source code fails `Load` |
 | Resolution (§5) | `T`, `WithContext`, `FromContext`, `Code`, `Codes` | `Code` and `Codes` return `Locale` values. A reviewer suggested renaming them; the names are the owner's |
 | Locales (§6) | the `Locale` type; `(*Translator).Source`, `.Default`, `.Match`, `.Locales`, `.Locale`, `.CreateLocale`, `.UpdateLocale`, `.DeleteLocale` | Every code is canonicalized on the way in |
