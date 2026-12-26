@@ -5,7 +5,8 @@ description: How to use i18n (github.com/epistemer/i18n), the neozp framework's 
 
 # Using i18n
 
-Written for **i18n v0.7.0** (2026-12-22), which adds `With`, a label with its
+Written for **i18n v0.7.1**, which fixes translating a text with a plain
+percent sign. v0.7.0 added `With`, a label with its
 arguments recorded (interface §3.2, amendment I3). v0.6.0 added `SetOffered`,
 `Offered` and `ErrDefaultLocale` (§6.4). v0.5.0 makes `ErrUnknownLocale` public itself
 (interface §8.5, amendment I2): an app that finds a locale missing returns it. v0.4.0 makes the `Translator`'s
@@ -20,7 +21,7 @@ newer, read the repo's CHANGELOG.md for changes since then. The source is
 `https://github.com/epistemer/i18n`. docs/interface.md is the full contract, and
 [reference.md](reference.md) lists every identifier.
 
-Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `i18nschema/v0.1.0`.
+Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.7.1`, `i18nschema/v0.1.0`.
 
 This file covers the model, the workflow, the rules and the gotchas.
 
@@ -113,7 +114,8 @@ and its translations stay behind under the old name.
   meta fails `Load`, which lists every conflict at once.
 - **Formatting happens only when args are passed.** `L10nX.T(ctx)` returns
   the text as is, so `50%` is safe. With args, the text goes through
-  `fmt.Sprintf`.
+  `fmt.Sprintf`. A plain percent sign, as in "50% off", can be translated
+  freely (v0.7.1; before it, `Set` refused with `ErrFormat`).
 - **A label as an argument renders in the same locale** (v0.3.0). Any `Ter`
   among the args (a key, a `Static*`, a public errors value) is rendered with
   the same context before formatting: `L10nHello.T(ctx, settings.L10nServer)`

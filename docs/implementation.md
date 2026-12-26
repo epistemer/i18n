@@ -196,6 +196,7 @@ type signature struct {
 	uses      map[int]map[rune]bool // argument index → the verbs it's used with ('*' for a width or precision)
 	reordered bool                  // an explicit index appears
 	broken    bool                  // %! syntax, a trailing %, an index out of range
+	certain   bool                  // some directive can't be a plain percent sign
 }
 ```
 
@@ -207,6 +208,13 @@ An override **fits** the code text's signature when:
 - every (argument, verb) pair it uses is one the code uses;
 - if it isn't `reordered`, it uses every argument the code uses (otherwise `fmt`
   would print `%!(EXTRA …)`, or the arguments would shift).
+
+`isFormat` answers a different question, for the places that don't know whether
+`T` gets arguments: `Set`, `Entry.Misfit`, `Load`'s warning, and the fallback
+texts `Search` shows. There a text whose directives are all like the `% o` in
+"50% off" counts as having none. `go vet` ignores the space flag for the same
+reason when it looks for a format in a `Println`. `T` with arguments uses the
+whole signature.
 
 When the code's text has no verbs, everything fits (interface §5.2). Fit
 ignores flags, width and precision: `%5.2f` fits `%f`.

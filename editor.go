@@ -12,8 +12,8 @@ import (
 
 // Set stores text as the override of key in the locale code, and records the
 // source text it was based on (interface §8.1). Only registered keys can be
-// set, and text must fit the key's format verbs (interface §5.2); an empty
-// text always fits.
+// set, and text must fit the format verbs of the code's text, when it has any
+// (interface §5.2). An empty text always fits.
 // Errors: ErrInvalidCode, ErrUnknownKey, ErrFormat, ErrUnknownLocale.
 func (t *Translator) Set(code, key, text string) error {
 	canon, err := canonical(code)
@@ -24,7 +24,7 @@ func (t *Translator) Set(code, key, text string) error {
 	if e == nil {
 		return unknownKeyError(key)
 	}
-	if !fitsText(e.sig, text) {
+	if e.sig.isFormat() && !fitsText(e.sig, text) {
 		return formatError(text, key, e.text)
 	}
 	return t.db.Update(func(tx *bolt.Tx) error {
@@ -200,7 +200,7 @@ func (t *Translator) entryTx(top *bolt.Bucket, code, key string, ce *storepb.Cat
 	if v := get(texts, []byte(key)); v != nil {
 		en.Override = true
 		en.Text = string(v)
-		en.Misfit = sig.hasArgs() && !fitsText(sig, en.Text)
+		en.Misfit = sig.isFormat() && !fitsText(sig, en.Text)
 		if b := get(bases, []byte(key)); b != nil {
 			var rec storepb.Base
 			if proto.Unmarshal(b, &rec) == nil {
@@ -224,7 +224,7 @@ func (t *Translator) entryTx(top *bolt.Bucket, code, key string, ce *storepb.Cat
 // practice. A key whose code text has verbs is called with arguments, so an
 // override that no longer fits is skipped, as T skips it (interface §5.2).
 func rendersWithArgs(sig signature, text string) bool {
-	return !sig.hasArgs() || fitsText(sig, text)
+	return !sig.isFormat() || fitsText(sig, text)
 }
 
 // Orphans lists the keys gone from the code, sorted. Prune deletes exactly
