@@ -69,10 +69,10 @@ func TestResolve_ByName(t *testing.T) {
 
 func TestResolve_Orphan(t *testing.T) {
 	db := testDB(t)
-	mustLoad(t, newT(t, db, release("gl.old", "Old journal")))
+	mustLoad(t, newT(t, db, release("page.old", "Old page")))
 	tr := newT(t, db, release()) // a release without the key
 	mustLoad(t, tr)
-	if got := T(in(tr, "en"), "gl.old"); got != "Old journal" {
+	if got := T(in(tr, "en"), "page.old"); got != "Old page" {
 		t.Errorf("an orphan renders its last code text, got %q", got)
 	}
 }

@@ -158,32 +158,32 @@ func TestLoad_RecreatesSourceBuckets(t *testing.T) {
 	})
 }
 
-// zpScale registers as many keys as zp has, with zp-like names.
-func zpScale() *registry {
+// manyKeys registers the keys of a large app, named as generated labels are.
+func manyKeys() *registry {
 	r := newRegistry()
 	for i := range 1850 {
-		r.add(fmt.Sprintf("table.zp_table_%03d.Column_%04d", i%120, i), fmt.Sprintf("Column %d", i), nil)
+		r.add(fmt.Sprintf("table.shop_table_%03d.Column_%04d", i%100, i), fmt.Sprintf("Column %d", i), nil)
 	}
 	return r
 }
 
-func TestLoad_AtZpScale(t *testing.T) {
+func TestLoad_AtScale(t *testing.T) {
 	db := testDB(t)
-	first := newT(t, db, zpScale())
+	first := newT(t, db, manyKeys())
 	mustLoad(t, first)
 	if got := first.loadWrites.Load(); got != 1851 {
 		t.Errorf("first Load wrote %d records, want 1851", got)
 	}
-	again := newT(t, db, zpScale())
+	again := newT(t, db, manyKeys())
 	mustLoad(t, again)
 	if got := again.loadWrites.Load(); got != 0 {
 		t.Errorf("second Load wrote %d records, want 0", got)
 	}
 }
 
-func BenchmarkLoad_UnchangedAtZpScale(b *testing.B) {
+func BenchmarkLoad_UnchangedAtScale(b *testing.B) {
 	db := testDB(b)
-	r := zpScale()
+	r := manyKeys()
 	mustLoad(b, newT(b, db, r))
 	for b.Loop() {
 		mustLoad(b, newT(b, db, r))

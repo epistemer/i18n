@@ -11,7 +11,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// The four bugs found in zp's i18n on 2026-11-12 (docs/status.md).
+// Four failures the design rules out (docs/status.md).
 
 func TestRegression_ChangedDefaultReachesUneditedText(t *testing.T) {
 	db := testDB(t)
@@ -226,7 +226,7 @@ func TestSearch(t *testing.T) {
 		return ks
 	}
 
-	// zp's global search over routes: a prefix plus a filter on meta.
+	// A search over routes: a prefix plus a filter on meta.
 	es, err := tr.Search("ar", Query{Prefix: "route.", Match: func(e Entry) bool { return string(e.Meta) == "searchable" }})
 	if err != nil || !slices.Equal(keys(es), []string{"route.auth.login", "route.settings"}) {
 		t.Errorf("route search = %v, %v", keys(es), err)
@@ -275,8 +275,8 @@ func TestSearch_Misfit(t *testing.T) {
 	}
 }
 
-func BenchmarkSearch_AtZpScale(b *testing.B) {
-	tr := newT(b, testDB(b), zpScale())
+func BenchmarkSearch_AtScale(b *testing.B) {
+	tr := newT(b, testDB(b), manyKeys())
 	mustLoad(b, tr)
 	if err := tr.CreateLocale(Locale{Code: "ar"}); err != nil {
 		b.Fatal(err)
