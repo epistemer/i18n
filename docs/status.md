@@ -4,6 +4,21 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-27: export, import and PO files (M7.2, v0.9.0)
+
+- **Landed:** `Export`, `Preview`, `Import` and the package `po`, as locked,
+  with `Unit.Hidden`. A file written by it passes `msgfmt -c` 0.21 and 1.0, and
+  comes back from Poedit, translate-toolkit, polib and `msgcat` with nothing to
+  save.
+- **Settled while building** (interface §8.6): a conflict that's overwritten by
+  name is reported as edited, so what's left under conflicts is what wasn't
+  saved; an edit in the very second of the export counts as after it; and a file
+  without a `Language` is refused.
+- **Moved:** the readers of formatting verbs and language codes are internal
+  packages now, because `po` needs them. They do what they did.
+- **Next:** a review by the other model family, the release, then XLIFF (M7.3).
+- **Waiting on you:** nothing.
+
 ## 2026-12-27: plural texts built (M7.1, v0.8.0)
 
 - **Landed:** `Plural`, `Forms`, `Counted`, `SetForms`, `FormsOf`, `ErrForms`
@@ -49,7 +64,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
 
 - **Asked by you:** plural forms, then PO, then XLIFF, as one design you see
   before any code. Not a priority.
-- **Landed:** the design only. [Interface §14](interface.md#14-amendment-i4-translation-files)
+- **Landed:** the design only. [Interface §13](interface.md#13-amendments)
   has the API and a sample of each file, [ADR 0004](adr/0004-plurals-and-files.md)
   the choices and what the tools did with sample files, and the roadmap has
   M7. Its "JSON first" is gone: PO comes first.

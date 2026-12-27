@@ -1,11 +1,12 @@
 ---
 name: i18n
-description: How to use i18n (github.com/epistemer/i18n), the neozp framework's translation and white-labeling library. Use it when declaring translation keys (i18n.Key) or texts that depend on a count (i18n.Plural), rendering text with T(ctx) in templ templates, handlers or background jobs, wiring the locale middleware or cfgx's i18nschema, building an admin page that edits translations or manages locales (Set, SetForms, Reset, Search, CreateLocale, Prune), or testing code that renders translated text (i18ntest).
+description: How to use i18n (github.com/epistemer/i18n), the neozp framework's translation and white-labeling library. Use it when declaring translation keys (i18n.Key) or texts that depend on a count (i18n.Plural), rendering text with T(ctx) in templ templates, handlers or background jobs, wiring the locale middleware or cfgx's i18nschema, building an admin page that edits translations or manages locales (Set, SetForms, Reset, Search, CreateLocale, Prune), exchanging translations as PO files (Export, Preview, Import, package po), or testing code that renders translated text (i18ntest).
 ---
 
 # Using i18n
 
-Written for **i18n v0.8.0**, which adds plural texts (`Plural`, `SetForms`,
+Written for **i18n v0.9.0**, which adds translation files: `Export`, `Preview`,
+`Import` and the package `po` (interface §8.6, §8.7). v0.8.0 added plural texts (`Plural`, `SetForms`,
 `FormsOf`, `ErrForms`; interface §3.5, §5.4, amendment I4) and `Entry.Stale`.
 v0.7.1 fixes translating a text with a plain percent sign. v0.7.0 added `With`, a label with its
 arguments recorded (interface §3.2, amendment I3). v0.6.0 added `SetOffered`,
@@ -22,7 +23,7 @@ newer, read the repo's CHANGELOG.md for changes since then. The source is
 `https://github.com/epistemer/i18n`. docs/interface.md is the full contract, and
 [reference.md](reference.md) lists every identifier.
 
-Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.7.1`, `v0.8.0`, `i18nschema/v0.1.0`.
+Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.7.1`, `v0.8.0`, `v0.9.0`, `i18nschema/v0.1.0`.
 
 This file covers the model, the workflow, the rules and the gotchas.
 
@@ -265,6 +266,37 @@ the key's `Meta`. For a plural text, `Text`, `Source` and `Base` hold `Other` (o
 the last form the language has), and `Forms`, `SourceForms` and `BaseForms` all
 of them; a plain text is in `Other` there. Authorization and the page
 itself are the app's job.
+
+## Files for translators (v0.9.0)
+
+```go
+import "github.com/epistemer/i18n/po"
+
+f, err := tr.Export("sl", i18n.Query{Match: i18n.Untranslated}) // or NeedsReview, or everything
+err = po.Write(w, f)                                             // text/x-gettext-translation, sl.po
+
+f, err := po.Read(file, maxBytes)          // from a setting; 0 is 16 MiB
+changes, err := tr.Preview("sl", f)        // writes nothing: show it first
+changes, err = tr.Import("sl", f, keys...) // keys: the conflicts where the file should win
+```
+
+- Show `changes.Of(i18n.ChangeConflict)` with `Old` (someone's edit since the
+  export) beside `New` (the file's) and let the person choose; pass only the keys
+  they chose. Never pass every conflict unasked.
+- `Import` returns what it did, which can differ from the preview when someone
+  edited in between: show that, not the preview.
+- `ChangeRefused` has the reason in `Err`, public: `errors.T(ctx, c.Err)`.
+  `ChangeUnfinished` is an entry still marked fuzzy.
+- An empty translation means "not translated": an import never deletes a text or
+  hides one. Do that with `Reset` and `Set`.
+- `po.Read` and `Preview` fail for the whole file with `ErrFileSize`,
+  `ErrFileSyntax` (with the line), `ErrFileLocale` or `ErrFilePlurals`. Put them
+  on the upload field.
+- Every upload needs a new export: what an import saves counts as an edit.
+- Don't seed translations from a file in the repository at startup. A file goes
+  through a person's preview.
+- Another format is a package that turns `i18n.Translations` into it and back,
+  with `i18n.FileError(line, detail)` for a file it can't read.
 
 **Seeding a locale:** write translations only when `CreateLocale` succeeds,
 never on every boot:

@@ -162,7 +162,7 @@ M6.4 on its `v0.1.0`.
 
 ### M7. Plural texts and translation files
 
-Amendment I4 ([interface §14](interface.md#14-amendment-i4-translation-files),
+Amendment I4 ([interface §13](interface.md#13-amendments),
 [ADR 0004](adr/0004-plurals-and-files.md)), locked by epistemer on 2026-12-26
 with its order: plural forms, then PO, then XLIFF. Each item is a release of
 its own.
@@ -172,7 +172,7 @@ its own.
   *Done when:* CLDR's own sample numbers pass for every language; a key that
   goes from `Key` to `Plural` and back, or through a rollback, loses no
   translation; and `Load` lists every wrong form at once.
-- [ ] **M7.2** PO: `Export`, `Preview`, `Import` and the package `po`.
+- [x] **M7.2** PO: `Export`, `Preview`, `Import` and the package `po`.
   *Done when:* an exported file passes `msgfmt -c`, comes back through Poedit
   and translate-toolkit with nothing to save, and tests cover each kind of
   change, an edit between preview and import, and a file whose plural rule was
@@ -190,7 +190,7 @@ its own.
 - **Why:** when a key's English text changes, translations made from the old
   text go stale without anyone noticing.
 - **Done in M7.1:** `Entry.Stale` marks them, and saving the same text again
-  confirms one. An export can pick them from M7.2 on.
+  confirms one. **In M7.2:** an export can pick them (`NeedsReview`).
 - **Open:** whether every source change should mark them (a typo fix
   shouldn't send every locale back).
 

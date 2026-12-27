@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-26; storage changed on 2026-12-27, while building M7.1 |
-| Status | Accepted, with amendment I4 (interface §14) |
+| Status | Accepted, with amendment I4 (interface §13) |
 | Roadmap items | M7.1-M7.3 |
 | Deciders | epistemer chose the scope and the order: plural forms, PO, XLIFF, and locked the API on 2026-12-26. The rest was decided by Claude; overturnable |
 
@@ -12,7 +12,7 @@
 Interface §3.5, §5.4, §8 and §14 say what a developer writes. This record holds what it
 rests on: where the plural rules come from, how the forms are stored, and how
 each format was checked with real tools. The checks used hand-written sample
-files. No reader or writer exists yet.
+files, unless they say otherwise.
 
 ## Decision
 
@@ -86,6 +86,7 @@ to push. The core sees `Translations`, never a format.
 | The export's time | `X-I18n-Exported` survives a save in Poedit 3.4.2 and in translate-toolkit 3.21.4 |
 | Six Arabic forms | Poedit labels the fields with their numbers. `msgfmt -c` 0.21 and 1.0 pass |
 | Missing forms | `msgfmt -c` refuses them, as `SetForms` does |
+| A whole file | Checked again with the real writer: `msgfmt -c` 0.21 and 1.0 pass it; saved by Poedit 3.4.2, translate-toolkit 3.21.4, polib and `msgcat` 0.21 and 1.0, it reads back with nothing to save |
 | Other tools' rules | Matching by sample numbers accepts 196 of the 200 rules in Poedit 3.10's table whose language CLDR lists, and 130 of 138 in translate-toolkit's. The rest really differ, such as Poedit's Hebrew, and would be refused |
 
 ### XLIFF: 2.0's core
@@ -96,7 +97,7 @@ to push. The core sees `Translations`, never a format.
 | **2.0** | none; the same `group` works | Picked. 2.1 (ISO 21720:2024) keeps this core and its namespace |
 | 2.2 | the Plural, Gender and Select module (`pgs:switch`, `pgs:case`), a Committee Specification of March 2025 | Its published schema refuses its own `pgs:case` on `segment` ([issue 6](https://github.com/oasis-tcs/xliff-xliff/issues/6)), the repair is meant for 2.3, and Poedit's support is new in 3.10 |
 
-- The sample in interface §14.3's shape validates against the TC's core schema
+- The sample in interface §14.1's shape validates against the TC's core schema
   (its 2.2 draft, with the namespace set to 2.0's: the 2.0 schema wasn't
   reachable from the test machine).
 - Poedit 3.4.2 opens and saves it. It shows the verbs as `{%d}` and a stale
