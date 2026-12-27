@@ -4,6 +4,22 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-27: XLIFF files (M7.3, v0.10.0)
+
+- **Landed:** the package `xliff`, as locked. Its files validate against the
+  core schema for every language, come back from Poedit and translate-toolkit
+  with nothing to save, and a placeholder that a translator moved gets its
+  explicit index.
+- **Settled while building** (interface §8.8): a unit that's cut into segments
+  and only partly translated needs work; a verb that a translator typed in place
+  of moving its placeholder is read as the placeholder; and when a unit may show the main source form in
+  place of its own, the import doesn't compare that form.
+- **M7 is complete.** What it leaves out (XLIFF 1.2, 2.2's plural module, CSV,
+  JSON) is in the roadmap's Later list.
+- **Next:** a review by the other model family, then the three releases in
+  order: v0.8.0, v0.9.0, v0.10.0.
+- **Waiting on you:** nothing.
+
 ## 2026-12-27: export, import and PO files (M7.2, v0.9.0)
 
 - **Landed:** `Export`, `Preview`, `Import` and the package `po`, as locked,

@@ -1,4 +1,4 @@
-# i18n v0.9.0 reference
+# i18n v0.10.0 reference
 
 What v0.6.0 and later added is marked so.
 
@@ -140,6 +140,8 @@ type Entry struct {
 | `FileError` | `func FileError(line int, detail string) error` | An `ErrFileSyntax`, for a format of your own |
 | `po.Write` | `func Write(w io.Writer, f i18n.Translations) error` | |
 | `po.Read` | `func Read(r io.Reader, limit int64) (i18n.Translations, error)` | 0 is 16 MiB. `ErrFileSize`, `ErrFileSyntax`, `ErrFilePlurals` |
+| `xliff.Write` (v0.10.0) | `func Write(w io.Writer, f i18n.Translations) error` | XLIFF 2.0 |
+| `xliff.Read` (v0.10.0) | `func Read(r io.Reader, limit int64) (i18n.Translations, error)` | 2.0 and 2.1. `ErrFileSize`, `ErrFileSyntax` |
 
 ```go
 type Translations struct {

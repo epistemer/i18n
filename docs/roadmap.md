@@ -178,7 +178,7 @@ its own.
   change, an edit between preview and import, and a file whose plural rule was
   rewritten. The reader and its parser of plural rules are fuzzed: a rule that
   divides by zero, or a number of forms without a limit, is refused.
-- [ ] **M7.3** XLIFF: the package `xliff`.
+- [x] **M7.3** XLIFF: the package `xliff`.
   *Done when:* an exported file validates against the 2.0 core schema, comes
   back the same way with nothing to save, a reordered placeholder imports with
   explicit indexes, and the reader is fuzzed.
