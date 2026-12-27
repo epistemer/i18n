@@ -54,11 +54,11 @@ func declarations(b []byte) string {
 	return strings.Join(out, "\n")
 }
 
-// TestCfgxZP is M6.1's done-when: the labels of cfgx's zp example render to
-// the same declarations as the zz_settings_i18n.go that cfgx's App.I18n()
-// wrote (cfgx commit 5a1759c); only comments differ.
-func TestCfgxZP(t *testing.T) {
-	files := genxtest.Render(t, i18nDir, "labels", genxtest.Input{Path: "testdata/zp.labels.json"})
+// TestCfgxBackend is M6.1's done-when: the labels of cfgx's backend example
+// render to the same declarations as the zz_settings_i18n.go that cfgx's
+// App.I18n() wrote; only comments differ.
+func TestCfgxBackend(t *testing.T) {
+	files := genxtest.Render(t, i18nDir, "labels", genxtest.Input{Path: "testdata/backend.labels.json"})
 	got := files["internal/settings/zz_settings_i18n.go"]
 	want, err := os.ReadFile("testdata/cfgx_zz_settings_i18n.go.txt")
 	if err != nil {
