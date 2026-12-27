@@ -4,6 +4,31 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-26: "50% off" can be translated (v0.7.1)
+
+- **The bug:** `Set` refused "50% Rabatt" for "50% off" with `ErrFormat`.
+  `fmt` reads `% o`, a verb with a space flag, in the English. Nine common
+  shapes were tried; eight were refused, "Save 10%!" and "(100%)" among them.
+  A white-label edit of such an English text was refused too.
+- **Where else:** `Entry.Misfit`, `Load`'s warning and the fallback texts in
+  `Search` read texts the same way, and are fixed. `T` was right: it doesn't
+  format without arguments, and with them it checks the whole text. The
+  `labels` generator copies the text and reads no verbs.
+- **How it got in:** M1.1's parser copies `fmt`, which only ever runs on texts
+  that are formats. `Set` runs on every text, and nothing told the two apart.
+  Interface §5.2 said "when the code's text has verbs" without saying what
+  counts as one.
+- **Why nothing caught it:** the regression test for a percent sign, from an
+  app's bug, translates a text whose English has none. `FuzzFit` checks the
+  other direction only: that what fits formats cleanly, not that what a
+  translator writes is accepted. The skill called `50%` safe, which is true of
+  showing it and wasn't of translating it.
+- **What catches it now:** `percent_test.go` saves, lists, shows and reloads a
+  translation for each of the nine shapes, and holds the real formats to the
+  old rule.
+- **Next:** a review by the other model family, then the release.
+- **Waiting on you:** nothing.
+
 ## 2026-12-22: `With` brought up to date (v0.7.0)
 
 - **Landed:** main merged into pull request 16, which had waited since

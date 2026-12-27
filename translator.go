@@ -226,7 +226,7 @@ func (t *Translator) warnAfterLoad() {
 					text = ce.GetText() // an orphan
 				}
 				sig := parseSignature(text)
-				if sig.hasArgs() && !fitsText(sig, string(v)) {
+				if sig.isFormat() && !fitsText(sig, string(v)) {
 					t.log.Warn("i18n: an override no longer fits its key's format verbs and is skipped when the key gets arguments",
 						"locale", string(code), "key", string(k), "override", string(v), "code_text", text)
 				}
