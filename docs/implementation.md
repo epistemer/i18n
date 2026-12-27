@@ -9,6 +9,7 @@ document changes freely; decisions worth keeping get an ADR under `docs/adr/`.
 i18n/                    package i18n
   registry.go            the global registry, Key, freezing, registry problems
   key.go                 the key handle (implements TKer), Dynamic, DynamicWrap
+  forms.go               Plural and its handle, Forms, FormsOf
   ter.go                 Ter, Ker, TKer, Tfunc, Static* adapters, NoneString
   format.go              verb signatures and the fit check (§5)
   locale.go              Locale, code validation and canonical case, Accept-Language parsing
@@ -18,6 +19,7 @@ i18n/                    package i18n
   editor.go              Set, Reset, Search, Orphans, Prune, locale management
   http.go                Middleware, Cookie, SetCookie, ClearCookie
   internal/storepb/      i18n_records.proto and its generated Go code
+  internal/plural/       CLDR's plural rules: the generated table, its generator (gen/) and its source (cldr/)
 i18nschema/              the cfgx schema fragment (its own module, ADR 0002)
 i18ntest/                New and Context for tests
 examples/basic/          a net/http app wired with cfgx, run by the e2e tests (its own module)
@@ -45,11 +47,13 @@ file.
 | `unoffered` | bucket | canonical code → a single byte, `1`: the locale isn't offered to visitors. Created by the first `SetOffered(code, false)` |
 | `catalog` | bucket | key → `CatalogEntry` (protobuf): code text, meta, orphaned |
 | `t:<code>` | bucket per locale | key → override text, raw UTF-8 bytes |
-| `b:<code>` | bucket per locale | key → `Base` (protobuf): the source text the override was based on, and when it was set |
+| `p:<code>` | bucket per locale | key → `Forms` (protobuf): the override of a plural text. Created by the locale's first one |
+| `b:<code>` | bucket per locale | key → `Base` (protobuf): the source text the override was based on, and when it was set; for the text in `t:` and for the forms in `p:`, each on its own |
 
 - A locale exists exactly when its `t:<code>` bucket exists. `CreateLocale`
   creates `locales/<code>`, `t:<code>` and `b:<code>` in one transaction;
-  `DeleteLocale` removes all three, and the locale's `unoffered` mark.
+  `DeleteLocale` removes all three, the locale's `p:<code>`, and its
+  `unoffered` mark.
 - Only the presence of an `unoffered` mark counts, and the default locale is
   offered whatever its mark says (interface §6.4). The bucket came after
   v0.5.0 without a new `version`: a store from v0.5.0 has no such bucket, so
@@ -60,9 +64,13 @@ file.
   next upgrade. An older release's `DeleteLocale` leaves the mark behind, so
   `CreateLocale` clears it too. The one case left is a locale that an older
   release both deletes and creates again: it comes back not offered.
-- Codes hold only letters, digits and `-`, so the `t:` and `b:` prefixes can't
+- `p:` buckets came after v0.7.1 the same way, without a new `version`: an
+  older release ignores them and shows the text in `t:`, if there's one. Its
+  `DeleteLocale` leaves the bucket behind, so `CreateLocale` clears it.
+- Codes hold only letters, digits and `-`, so the `t:`, `p:` and `b:` prefixes can't
   collide with `locales`, `unoffered`, `catalog` or `version`.
-- Override text is raw so `T` never decodes a message. Everything read only by
+- A plain text's override is raw so its `T` never decodes a message; ADR 0004
+  says why a plural one is a record. Everything read only by
   `Load` and the editor is protobuf, so fields can be added later (the
   needs-review state, for one).
 - `Load` refuses a store whose `version` is newer than it knows, with an error
@@ -91,11 +99,19 @@ message CatalogEntry {
   string text     = 1; // the code's text at the last Load that registered the key
   bytes  meta     = 2;
   bool   orphaned = 3;
+  Forms  forms    = 4; // of a plural text; text is then its main form
+}
+
+message Forms {
+  string zero = 1; string one = 2; string two = 3;
+  string few = 4; string many = 5; string other = 6;
 }
 
 message Base {
   string text     = 1; // the source text the override was based on
   int64  set_unix = 2; // when Set stored the override
+  Forms  forms          = 3; // the same two, about the forms in p:<code>
+  int64  forms_set_unix = 4;
 }
 ```
 
@@ -111,6 +127,8 @@ type entry struct {
 	key, text string
 	meta      []byte
 	sig       signature // verbs of text, parsed once (§5)
+	plural    bool
+	forms     Forms // a plain text is in Other
 }
 
 var reg struct {
@@ -137,8 +155,8 @@ var reg struct {
 
 ```go
 // resolveTx reads within tx, so T (in a View) and Reset (in its Update) share it.
-// It returns the text unformatted; resolveCtx formats it after the View.
-func (t *Translator) resolveTx(tx *bbolt.Tx, code, name string, e *entry, withArgs bool) (text string, formattable bool)
+// It returns the text and how to format it; resolveCtx does that after the View.
+func (t *Translator) resolveTx(tx *bbolt.Tx, code, name string, e *entry, args []any) shown
 ```
 
 0. Render every argument that implements `Ter` with `ctx` (`renderArgs`, on a
@@ -159,6 +177,14 @@ func (t *Translator) resolveTx(tx *bbolt.Tx, code, name string, e *entry, withAr
    the signature. With no hit, use the code's text.
 4. If `args` were passed and the text isn't empty, `fmt.Sprintf(text, args...)`,
    except for a key's own name.
+
+A plural key takes the same steps with these differences. The count is the
+first of `args`, when it's a whole number. In step 3, each locale's `p:` bucket
+is read before its `t:` bucket, a text from `t:` stands for every form, and the
+override is skipped when any of its forms doesn't fit. The form comes from the
+rules of the locale the text was found in, or of the source language for the
+code's text. In step 4 the text always goes through `fmt`, with no arguments
+when it uses none. Without a count, the main form is returned as is.
 
 `T` wraps steps 2–3 in one `db.View`, and steps 0 and 4 run outside it, so no
 code from an argument (a label's `T`, a `String` or `Error` method) runs
@@ -227,6 +253,9 @@ types must produce no `%!`.
 
 One `db.Update`:
 
+Before it, `Load` freezes the registry and checks every plural text's forms
+against the source language's rules (`checkForms`).
+
 1. Create the top bucket, check `version`, write it if absent.
 2. If `locales/<source>` is absent, store the source record and create its
    buckets.
@@ -253,7 +282,9 @@ scale.
   other locale, it's what the locale would show without its own override:
   interface §5.1 steps 2–4 (base language, then source, then code). For
   `ar-EG`, that's the `ar` translation when there is one.
-- **`Reset`** deletes both, then calls `resolveTx` with no `args` in the same
+  `SetForms` does the same for a plural key, with `p:<code>`. Both build their
+  record in `saveTx`.
+- **`Reset`** deletes the key from all three buckets, then calls `resolveTx` with no `args` in the same
   transaction to return the text now shown (§4).
 - **`Search`** runs in one `View`. A cursor walks `catalog`. When a prefix is
   given it starts at `Seek(Prefix)` and stops at the first key without the
@@ -264,7 +295,7 @@ scale.
   `Source`), `Match`, `Offset` and `Limit`, and stops as soon as `Limit` entries
   are collected.
 - **`Orphans`** lists orphaned catalog keys. **`Prune`** deletes them from the
-  catalog and from every `t:` and `b:` bucket in one `Update`.
+  catalog and from every `t:`, `p:` and `b:` bucket in one `Update`.
 - **Locale operations** canonicalize the code first, then act as §2.1
   describes. `Locales` walks `locales`, which bbolt keeps in byte order.
 
@@ -313,6 +344,10 @@ SameSite: Lax}`. `ClearCookie` writes the same name with `MaxAge: -1`.
   reaches unedited text; a rollback and roll forward keep overrides; `%` in
   text without `args`; `Reset` on a key with meta returns text only.
 - `FuzzFit` (§5).
+- `FuzzFitForms`: whatever `Load` accepts as a plural source text and
+  `SetForms` as its translation formats cleanly for every form, and a form that
+  several numbers share shows which one it is.
+- Every language CLDR lists, with its own sample numbers.
 - Edge cases from the interface:
   - an empty override, with and without `args`, and removed by `Reset`;
   - the orphan lifecycle: rollback, `Orphans`, `Prune` deleting from every

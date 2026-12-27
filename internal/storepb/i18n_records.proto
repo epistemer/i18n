@@ -1,5 +1,5 @@
-// Records the i18n library stores in bbolt. Override text itself is stored
-// raw, not as a message, so lookups never decode anything.
+// Records the i18n library stores in bbolt. A plain text's override is stored
+// raw, not as a message, so its lookup never decodes anything.
 // See docs/implementation.md, section 2.
 
 syntax = "proto3";
@@ -21,12 +21,34 @@ message CatalogEntry {
   string text = 1;
   bytes meta = 2;
   bool orphaned = 3;
+  // A plural text's forms; absent for a plain one. text then holds Other, or
+  // the last form the source language has, for a release that doesn't know
+  // this field.
+  Forms forms = 4;
 }
 
-// Base is the value of b:<code>/<key>.
+// Forms holds a text for each plural category (CLDR's names). It's also the
+// value of p:<code>/<key>: a locale's translation of a plural text, or one
+// with nothing in it for a text hidden on purpose.
+message Forms {
+  string zero = 1;
+  string one = 2;
+  string two = 3;
+  string few = 4;
+  string many = 5;
+  string other = 6;
+}
+
+// Base is the value of b:<code>/<key>. The first two fields are about the
+// single text in t:<code>, the others about the forms in p:<code>: a key that
+// was plain and is plural now can have both.
 message Base {
   // The source text the override was based on.
   string text = 1;
   // When Set stored the override, in Unix seconds.
   int64 set_unix = 2;
+  // The source text the forms were based on, in the forms of its language.
+  Forms forms = 3;
+  // When SetForms stored the forms, in Unix seconds.
+  int64 forms_set_unix = 4;
 }

@@ -1,6 +1,31 @@
 # Changelog
 
-## v0.7.1 (unreleased)
+## v0.8.0 (unreleased)
+
+- **Texts that depend on a count** (interface §3.5 and §5.4, amendment I4).
+  `i18n.Plural("cart.books", i18n.Forms{One: "%d book", Other: "%d books"})`
+  declares a text with the forms its language needs, and `L10nBooks.T(ctx, n)`
+  picks the right one: English has two, Arabic six, Japanese one. The rules are
+  CLDR 49's, generated into the package; the core gains no dependency.
+  - `With(n)` gives a component a `Ter` with its count. The handle itself isn't
+    a `Ter`, so the count can't be forgotten.
+  - `Load` lists every wrong form at once: missing, not the language's, or with
+    other verbs.
+- **Editing them** (§8.1). `Translator.SetForms(code, key, forms)` saves a
+  translation with all its forms, and `i18n.FormsOf(code)` lists the ones a
+  language needs, with example numbers for the fields' labels. `Set` on such a
+  key gives the new `ErrForms`, public like the other errors (key
+  `errors.i18n.forms`, kind `invalid`). `Entry` has `Plural`, `Forms`,
+  `SourceForms` and `BaseForms`.
+- **`Entry.Stale`** (§8.2): the source text changed since this translation was
+  made. It works for every text, plain ones and those already saved included.
+  It only marks; saving the text again clears it.
+- **Changing a key from `Key` to `Plural` loses nothing.** Its translations
+  show for every count until someone saves forms, and a rollback shows them
+  again. Nothing in the store is migrated, and its layout version stays 1.
+- `Query.Contains` looks in every form of a text.
+
+## v0.7.1 (2026-12-26)
 
 - **A text with a plain percent sign can be translated** (interface §5.2).
   `Set` refused "50% Rabatt" for "50% off" with `ErrFormat`, because `fmt`
@@ -9,9 +34,11 @@
   `Entry.Misfit` and `Load`'s warning used the same reading and are fixed too.
 - `T` is unchanged: it never formats without arguments, and with them it still
   skips a translation that doesn't fit.
-- One case is looser: for a code text whose only verb has a space flag (`% d`,
-  `% x`), `Set` now accepts a translation without it. `T` with arguments skips
-  such a translation.
+- One case is looser: for a code text whose only verb could be a plain percent
+  sign, `Set` now accepts a translation without it. That's a verb with a space
+  flag (`% d`, `% x`), one with a `-` and no width (`%-d`), and one that only a
+  type's own `Format` method knows. `T` with arguments skips such a
+  translation.
 - No exported API changes.
 
 ## v0.7.0 (2026-12-22)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/epistemer/i18n/internal/storepb"
+	"github.com/epistemer/i18n/internal/plural"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -61,117 +61,130 @@ func resolveCtx(ctx context.Context, name string, e *entry, args []any) string {
 	v, _ := ctx.Value(ctxKey{}).(*ctxVal)
 	if v == nil || v.t == nil {
 		if e == nil {
-			e = reg.m[name] // read-only once frozen; at init only Key writes
+			e = reg.m[name] // read-only once frozen; at init only Key and Plural write
 		}
-		if e == nil {
-			return name
-		}
-		return format(e.text, args)
+		return codeText(name, e, nil, args).render(args)
 	}
 	t := v.t
-	var out string
-	var formattable bool
+	var out shown
 	err := t.db.View(func(tx *bolt.Tx) error {
 		code := v.l.Code
 		if !v.hasLocale {
 			code = t.defaultTx(tx).Code
 		}
-		out, formattable = t.resolveTx(tx, code, name, e, len(args) > 0)
+		out = t.resolveTx(tx, code, name, e, args)
 		return nil
 	})
 	if err != nil {
 		t.readFailed(err)
-		if text := t.codeText(nil, name, e); text != name || e != nil {
-			return format(text, args)
+		if e == nil {
+			e = t.reg.m[name]
 		}
-		return name
+		out = codeText(name, e, t.rules, args)
 	}
 	// Formatting runs after the transaction too: an argument's String or
 	// Error method may call T.
-	if !formattable {
-		return out
+	return out.render(args)
+}
+
+// shown is a text a visitor gets, before its arguments are applied.
+type shown struct {
+	text string
+	how  formatting
+}
+
+type formatting uint8
+
+const (
+	asIs      formatting = iota // a key's own name, or a plural text without a count
+	withArgs                    // a plain text: formatted when there are arguments
+	withCount                   // a form of a plural text: always formatted
+)
+
+func (s shown) render(args []any) string {
+	switch s.how {
+	case withArgs:
+		return format(s.text, args)
+	case withCount:
+		return formatCounted(s.text, args)
 	}
-	return format(out, args)
+	return s.text
+}
+
+// codeText is what a key shows when nobody's text does: its text in the code,
+// or its name when the code has none. rules are the source language's.
+//
+// Without a Translator nothing says which language the code is written in, and
+// rules is nil: 1 gets One when there is one, and every other number the main
+// form.
+func codeText(name string, e *entry, rules *plural.Rules, args []any) shown {
+	if e == nil {
+		return shown{text: name}
+	}
+	if !e.plural {
+		return shown{text: e.text, how: withArgs}
+	}
+	n, ok := countOf(args)
+	switch {
+	case !ok:
+		return shown{text: e.text}
+	case rules != nil:
+		return shown{text: e.forms.pick(allForms[rules.Form(n)]), how: withCount}
+	case n == 1:
+		return shown{text: e.forms.pick(FormOne), how: withCount}
+	}
+	return shown{text: e.text, how: withCount}
 }
 
 // resolveTx resolves within tx, so T (in a View) and Reset (in its Update)
-// share it. See docs/implementation.md, section 4. It returns the text
-// unformatted; formattable is false for a key's own name, which is never
-// formatted. withArgs says whether the caller will format, so overrides that
-// no longer fit are skipped.
-func (t *Translator) resolveTx(tx *bolt.Tx, code, name string, e *entry, withArgs bool) (text string, formattable bool) {
+// share it. See docs/implementation.md, section 4. Overrides that don't fit
+// args are skipped; with no args, none is.
+func (t *Translator) resolveTx(tx *bolt.Tx, code, name string, e *entry, args []any) shown {
 	top := t.top(tx)
 	if e == nil {
-		e = t.reg.m[name]
+		e = t.entryTx(top, name)
 	}
-	// An unregistered key's catalog entry (an orphan) is read only when it's
-	// needed: for its signature, or for its text when no override wins.
-	var orphan *storepb.CatalogEntry
-	orphanRead := e != nil
-	readOrphan := func() *storepb.CatalogEntry {
-		if !orphanRead {
-			orphanRead = true
-			orphan = catalogEntry(top, name)
-		}
-		return orphan
+	if top == nil {
+		return codeText(name, e, t.rules, args)
 	}
-
-	if top != nil {
-		k := []byte(name)
-		var sig signature
-		sigKnown := false
+	if e != nil && e.plural {
+		n, counted := countOf(args)
 		for _, c := range t.chain(code) {
-			b := top.Bucket(t.names(c).text)
-			if b == nil {
+			ov, ok := t.overrideTx(top, c, e)
+			if !ok {
 				continue
 			}
-			v := b.Get(k)
-			if v == nil {
-				continue
+			if !counted {
+				return shown{text: ov.main()}
 			}
-			ov := string(v)
-			if withArgs {
-				if !sigKnown {
-					sigKnown = true
-					switch {
-					case e != nil:
-						sig = e.sig
-					case readOrphan() != nil:
-						sig = parseSignature(orphan.GetText())
-					}
-					// A key the catalog has never seen has no signature.
-				}
-				if !fitsText(sig, ov) {
-					continue
-				}
+			// The language the text is written in picks the form, and one that
+			// doesn't fit takes the others with it: a page never mixes two
+			// languages by count (interface §5.4).
+			rules := plural.For(c)
+			if fitsForms(e.sig, ov, rules) {
+				return shown{text: ov.Get(allForms[rules.Form(n)]), how: withCount}
 			}
-			return ov, true
 		}
+		return codeText(name, e, t.rules, args)
 	}
-	if e != nil {
-		return e.text, true
-	}
-	if ce := readOrphan(); ce != nil {
-		return ce.GetText(), true
-	}
-	return name, false // the key itself, never formatted
-}
 
-// codeText is the code's text for a key: the registered text, the catalog's
-// last text for an orphan, or the name itself. top may be nil.
-func (t *Translator) codeText(top *bolt.Bucket, name string, e *entry) string {
+	k := []byte(name)
+	var sig signature // a key the catalog has never seen has none
 	if e != nil {
-		return e.text
+		sig = e.sig
 	}
-	if e := t.reg.m[name]; e != nil {
-		return e.text
-	}
-	if top != nil {
-		if ce := catalogEntry(top, name); ce != nil {
-			return ce.GetText()
+	for _, c := range t.chain(code) {
+		// Read directly, without overrideTx: this is the path of nearly every
+		// text on a page.
+		v := get(top.Bucket(t.names(c).text), k)
+		if v == nil {
+			continue
+		}
+		if ov := string(v); len(args) == 0 || fitsText(sig, ov) {
+			return shown{text: ov, how: withArgs}
 		}
 	}
-	return name
+	return codeText(name, e, t.rules, args)
 }
 
 // chain returns the locales tried for code, in order: the code, its base

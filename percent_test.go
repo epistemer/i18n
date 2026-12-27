@@ -17,7 +17,8 @@ var percentTexts = []struct{ name, text, translation string }{
 	{"two of them", "10%, then 20% off", "Erst 10%, dann 20% Rabatt"},
 	{"a hyphen", "A 50%-discount", "Ein Rabatt von 50%"},
 	{"a sign before the number", "Now %50 cheaper", "Jetzt 50% billiger"},
-	{"another alphabet after it", "50% \u2014 today", "Heute 50%"},
+	{"a dash after it", "50% \u2014 today", "Heute 50%"},
+	{"another alphabet after it", "50%\u00e9", "Heute 50%"},
 	{"at the end", "Up to 100%", "Bis zu 100%"},
 }
 

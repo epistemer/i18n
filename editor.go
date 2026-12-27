@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/epistemer/i18n/internal/plural"
 	"github.com/epistemer/i18n/internal/storepb"
 	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
@@ -13,65 +14,168 @@ import (
 // Set stores text as the override of key in the locale code, and records the
 // source text it was based on (interface §8.1). Only registered keys can be
 // set, and text must fit the format verbs of the code's text, when it has any
-// (interface §5.2). An empty text always fits.
-// Errors: ErrInvalidCode, ErrUnknownKey, ErrFormat, ErrUnknownLocale.
+// (interface §5.2). An empty text always fits. A plural text takes SetForms.
+// Errors: ErrInvalidCode, ErrUnknownKey, ErrForms, ErrFormat, ErrUnknownLocale.
 func (t *Translator) Set(code, key, text string) error {
-	canon, err := canonical(code)
+	canon, e, err := t.editable(code, key)
 	if err != nil {
 		return err
 	}
-	e := t.reg.m[key]
-	if e == nil {
-		return unknownKeyError(key)
+	if e.plural {
+		return formsError(key, plural.For(canon))
 	}
-	if e.sig.isFormat() && !fitsText(e.sig, text) {
-		return formatError(text, key, e.text)
-	}
-	return t.db.Update(func(tx *bolt.Tx) error {
-		top := t.top(tx)
-		n := t.names(canon)
-		texts := sub(top, n.text)
-		if texts == nil {
-			return unknownLocaleError(canon)
-		}
-		bases, err := top.CreateBucketIfNotExists(n.base)
-		if err != nil {
-			return err
-		}
-		rec, err := marshal(&storepb.Base{Text: t.baseTextTx(top, canon, key, e), SetUnix: t.now().Unix()})
-		if err != nil {
-			return err
-		}
-		if err := texts.Put([]byte(key), []byte(text)); err != nil {
-			return err
-		}
-		return bases.Put([]byte(key), rec)
-	})
+	return t.save(canon, e, Forms{Other: text})
 }
 
-// baseTextTx is the source text an override in code is based on: the code's
-// text for the source locale; for any other locale, what it would show
-// without its own override (interface §5.1, steps 2–4).
-func (t *Translator) baseTextTx(top *bolt.Bucket, code, key string, e *entry) string {
-	if code != t.source.Code {
-		for _, c := range t.chain(code)[1:] {
-			if v := get(sub(top, t.names(c).text), []byte(key)); v != nil && rendersWithArgs(e.sig, string(v)) {
-				return string(v)
+// SetForms stores text as the override of a plural key in the locale code. It
+// needs every form that FormsOf(code) lists and no other, and each must fit
+// the code's verbs (interface §5.4). Forms that are all empty are an edit that
+// shows nothing, as Set's empty text is. A plain key takes one form, Other.
+// Errors: ErrInvalidCode, ErrUnknownKey, ErrForms, ErrFormat, ErrUnknownLocale.
+func (t *Translator) SetForms(code, key string, text Forms) error {
+	canon, e, err := t.editable(code, key)
+	if err != nil {
+		return err
+	}
+	rules := t.rulesFor(e, canon)
+	for i, x := range allForms {
+		if _, used := rules.Use(plural.Form(i)); used == (text.Get(x) == "") && text != (Forms{}) {
+			return formsError(key, rules)
+		}
+	}
+	return t.save(canon, e, text)
+}
+
+// editable returns the canonical form of code, and the registered key.
+func (t *Translator) editable(code, key string) (string, *entry, error) {
+	canon, err := canonical(code)
+	if err != nil {
+		return "", nil, err
+	}
+	e := t.reg.m[key]
+	if e == nil {
+		return "", nil, unknownKeyError(key)
+	}
+	return canon, e, nil
+}
+
+// rulesFor returns which forms a key has in a locale: a plain one has Other.
+func (t *Translator) rulesFor(e *entry, code string) *plural.Rules {
+	if e.plural {
+		return plural.For(code)
+	}
+	return plural.For("")
+}
+
+func (t *Translator) save(code string, e *entry, text Forms) error {
+	if bad, misfit := t.misfit(e, code, text); misfit {
+		return formatError(bad, e.key, e.text)
+	}
+	return t.db.Update(func(tx *bolt.Tx) error { return t.saveTx(t.top(tx), code, e, text) })
+}
+
+// saveTx stores an override whose forms are right for its key and locale.
+func (t *Translator) saveTx(top *bolt.Bucket, code string, e *entry, text Forms) error {
+	n, k := t.names(code), []byte(e.key)
+	texts := sub(top, n.text)
+	if texts == nil {
+		return unknownLocaleError(code)
+	}
+	bases, err := top.CreateBucketIfNotExists(n.base)
+	if err != nil {
+		return err
+	}
+	// The record is about the key's single text and its forms. An edit of one
+	// leaves what's known of the other, which shows again if the key goes back.
+	base := baseRecord(bases, e.key)
+	if base == nil {
+		base = &storepb.Base{}
+	}
+	from := t.baseTx(top, code, e)
+	if e.plural {
+		base.Forms, base.FormsSetUnix = from.record(), t.now().Unix()
+	} else {
+		base.Text, base.SetUnix = from.Other, t.now().Unix()
+	}
+	rec, err := marshal(base)
+	if err != nil {
+		return err
+	}
+	if err := bases.Put(k, rec); err != nil {
+		return err
+	}
+	if !e.plural {
+		return texts.Put(k, []byte(text.Other))
+	}
+	plurals, err := top.CreateBucketIfNotExists(n.plural)
+	if err != nil {
+		return err
+	}
+	v, err := marshal(text.record())
+	if err != nil {
+		return err
+	}
+	return plurals.Put(k, v)
+}
+
+// baseRecord reads what the overrides of a key were based on, or returns nil.
+func baseRecord(bases *bolt.Bucket, key string) *storepb.Base {
+	v := get(bases, []byte(key))
+	if v == nil {
+		return nil
+	}
+	var rec storepb.Base
+	if proto.Unmarshal(v, &rec) != nil {
+		return nil
+	}
+	return &rec
+}
+
+// misfit returns the text of an override that can't stand for the code's.
+// Nobody knows here whether T gets arguments for a plain text, so one that may
+// not be a format takes anything (interface §5.2). A plural text always gets
+// its count.
+func (t *Translator) misfit(e *entry, code string, text Forms) (string, bool) {
+	if e.plural {
+		bad := misfitOf(e.sig, text, plural.For(code))
+		return bad, bad != ""
+	}
+	return text.Other, e.sig.isFormat() && !fitsText(e.sig, text.Other)
+}
+
+// baseTx is the source text an override in code is based on: the code's text
+// for the source locale; for any other locale, what it would show without its
+// own override (interface §5.1, steps 2–4).
+func (t *Translator) baseTx(top *bolt.Bucket, code string, e *entry) Forms {
+	if code == t.source.Code {
+		return e.forms
+	}
+	return t.fallbackTx(top, code, e)
+}
+
+// fallbackTx is what code shows without its own override. An override further
+// down that doesn't fit is skipped, as T skips it.
+func (t *Translator) fallbackTx(top *bolt.Bucket, code string, e *entry) Forms {
+	for _, c := range t.chain(code)[1:] {
+		if ov, ok := t.overrideTx(top, c, e); ok {
+			if _, misfit := t.misfit(e, c, ov); !misfit {
+				return ov
 			}
 		}
 	}
-	return e.text
+	return e.forms
 }
 
-// Reset removes the override of key in the locale code, and returns the text
-// the locale shows now.
+// Reset removes the override of key in the locale code, all its forms
+// included, and returns the text the locale shows now (for a plural text, its
+// main form: Other, or the last one the language has).
 // Errors: ErrInvalidCode, ErrUnknownLocale.
 func (t *Translator) Reset(code, key string) (string, error) {
 	canon, err := canonical(code)
 	if err != nil {
 		return "", err
 	}
-	var shown string
+	var text string
 	err = t.db.Update(func(tx *bolt.Tx) error {
 		top := t.top(tx)
 		n := t.names(canon)
@@ -79,36 +183,48 @@ func (t *Translator) Reset(code, key string) (string, error) {
 		if texts == nil {
 			return unknownLocaleError(canon)
 		}
-		if err := texts.Delete([]byte(key)); err != nil {
-			return err
-		}
-		if bases := sub(top, n.base); bases != nil {
-			if err := bases.Delete([]byte(key)); err != nil {
+		for _, b := range []*bolt.Bucket{texts, sub(top, n.plural), sub(top, n.base)} {
+			if b == nil {
+				continue
+			}
+			if err := b.Delete([]byte(key)); err != nil {
 				return err
 			}
 		}
 		// The same transaction, so it sees its own delete.
-		shown, _ = t.resolveTx(tx, canon, key, nil, false)
+		text = t.resolveTx(tx, canon, key, nil, nil).text
 		return nil
 	})
-	return shown, err
+	return text, err
 }
 
-// Entry describes one key in one locale, for an editor.
+// Entry describes one key in one locale, for an editor. Text, Source and Base
+// hold the main form of a plural text: Other, or the last one its language has.
 type Entry struct {
 	Key      string
 	Text     string // what T shows in this locale (§5.1), unformatted
 	Source   string // what T shows in the source locale
 	Override bool   // a person set this value in this locale
 	Base     string // the source text the override was based on; "" without one
-	Misfit   bool   // the override no longer fits the code's text, so T skips it when given args
+	Misfit   bool   // the override, or one of its forms, no longer fits the code's text, so T skips it when given args
 	Meta     []byte // the key's meta
+
+	Plural bool // declared with Plural: edit it with SetForms
+
+	// The forms of Text, Source and Base, each in the forms of the language it
+	// is written in. A plain text is in Other.
+	Forms, SourceForms, BaseForms Forms
+
+	// Stale is true when the source text changed since the override was made.
+	// It only marks: T still shows the override. Saving it again, changed or
+	// not, clears it.
+	Stale bool
 }
 
 // Query selects entries for Search.
 type Query struct {
 	Prefix   string           // keys starting with this
-	Contains string           // case-insensitive, in the key, Text or Source; "" matches all
+	Contains string           // case-insensitive, in the key, or any form of Text or Source; "" matches all
 	Match    func(Entry) bool // optional; applied before Offset and Limit
 	Offset   int
 	Limit    int // 0 means no limit
@@ -134,8 +250,6 @@ func (t *Translator) Search(code string, q Query) ([]Entry, error) {
 		if catalog == nil {
 			return nil
 		}
-		names := t.names(canon)
-		texts, bases := sub(top, names.text), sub(top, names.base)
 		skipped := 0
 		c := catalog.Cursor()
 		for k, v := c.Seek(prefix); k != nil && bytes.HasPrefix(k, prefix); k, v = c.Next() {
@@ -145,18 +259,17 @@ func (t *Translator) Search(code string, q Query) ([]Entry, error) {
 			}
 			// Only keys this release registers: that also covers a Search
 			// that runs before Load has marked the orphans.
-			if ce.GetOrphaned() || t.reg.m[string(k)] == nil {
+			e := t.reg.m[string(k)]
+			if ce.GetOrphaned() || e == nil {
 				continue
 			}
 			if contains == "" && q.Match == nil && skipped < q.Offset {
 				skipped++ // no need to build an entry that's skipped anyway
 				continue
 			}
-			en := t.entryTx(top, canon, string(k), &ce, texts, bases)
-			if contains != "" &&
-				!strings.Contains(strings.ToLower(en.Key), contains) &&
-				!strings.Contains(strings.ToLower(en.Text), contains) &&
-				!strings.Contains(strings.ToLower(en.Source), contains) {
+			en := t.describeTx(top, canon, e)
+			if contains != "" && !strings.Contains(strings.ToLower(en.Key), contains) &&
+				!en.Forms.contains(contains) && !en.SourceForms.contains(contains) {
 				continue
 			}
 			if q.Match != nil && !q.Match(en) {
@@ -179,52 +292,45 @@ func (t *Translator) Search(code string, q Query) ([]Entry, error) {
 	return out, nil
 }
 
-// entryTx builds the Entry of key in code. The code's text comes from the
-// registry, like T's, and from the catalog only for a key this release
-// doesn't register.
-func (t *Translator) entryTx(top *bolt.Bucket, code, key string, ce *storepb.CatalogEntry, texts, bases *bolt.Bucket) Entry {
-	codeText, meta, sig := ce.GetText(), ce.GetMeta(), signature{}
-	if e := t.reg.m[key]; e != nil {
-		codeText, meta, sig = e.text, e.meta, e.sig
-	} else {
-		sig = parseSignature(codeText)
-	}
-	en := Entry{Key: key, Meta: bytes.Clone(meta)}
+// describeTx builds the Entry of a registered key in code. The code's text
+// comes from the registry, like T's.
+func (t *Translator) describeTx(top *bolt.Bucket, code string, e *entry) Entry {
+	en := Entry{Key: e.key, Meta: bytes.Clone(e.meta), Plural: e.plural}
 
-	// The source's text: its override, else the code's text.
-	en.Source = codeText
-	if v := get(sub(top, t.names(t.source.Code).text), []byte(key)); v != nil && rendersWithArgs(sig, string(v)) {
-		en.Source = string(v)
-	}
-
-	if v := get(texts, []byte(key)); v != nil {
-		en.Override = true
-		en.Text = string(v)
-		en.Misfit = sig.isFormat() && !fitsText(sig, en.Text)
-		if b := get(bases, []byte(key)); b != nil {
-			var rec storepb.Base
-			if proto.Unmarshal(b, &rec) == nil {
-				en.Base = rec.GetText()
-			}
+	en.SourceForms = e.forms
+	if ov, ok := t.overrideTx(top, t.source.Code, e); ok {
+		if _, misfit := t.misfit(e, t.source.Code, ov); !misfit {
+			en.SourceForms = ov
 		}
+	}
+	en.Source = en.SourceForms.main()
+
+	if en.Forms, en.Override = t.overrideTx(top, code, e); !en.Override {
+		en.Forms = t.fallbackTx(top, code, e)
+		en.Text = en.Forms.main()
 		return en
 	}
-	// No override here: the base language's, then the source's, then the code's.
-	en.Text = codeText
-	for _, c := range t.chain(code)[1:] {
-		if v := get(sub(top, t.names(c).text), []byte(key)); v != nil && rendersWithArgs(sig, string(v)) {
-			en.Text = string(v)
-			break
-		}
+	en.Text = en.Forms.main()
+	_, en.Misfit = t.misfit(e, code, en.Forms)
+	if base, ok := t.basedOnTx(top, code, e); ok {
+		en.BaseForms, en.Base = base, base.main()
+		en.Stale = base != t.baseTx(top, code, e)
 	}
 	return en
 }
 
-// rendersWithArgs reports whether a fallback override is what a key shows in
-// practice. A key whose code text has verbs is called with arguments, so an
-// override that no longer fits is skipped, as T skips it (interface §5.2).
-func rendersWithArgs(sig signature, text string) bool {
-	return !sig.isFormat() || fitsText(sig, text)
+// basedOnTx is the recorded source text of the override that shows: of its
+// forms, or of the single text that shows for all of them, in Other.
+func (t *Translator) basedOnTx(top *bolt.Bucket, code string, e *entry) (Forms, bool) {
+	n := t.names(code)
+	rec := baseRecord(sub(top, n.base), e.key)
+	if rec == nil {
+		return Forms{}, false
+	}
+	if e.plural && get(sub(top, n.plural), []byte(e.key)) != nil {
+		return formsOf(rec.Forms), rec.Forms != nil
+	}
+	return Forms{Other: rec.GetText()}, true
 }
 
 // Orphans lists the keys gone from the code, sorted. Prune deletes exactly
@@ -271,10 +377,10 @@ func (t *Translator) Prune() ([]string, error) {
 		if removed, err = t.orphansTx(catalog); err != nil || len(removed) == 0 {
 			return err
 		}
-		// Every t: and b: bucket, whether or not its locale record exists.
+		// Every t:, p: and b: bucket, whether or not its locale record exists.
 		var perLocale []*bolt.Bucket
 		err = top.ForEach(func(name, v []byte) error {
-			if v == nil && (bytes.HasPrefix(name, []byte("t:")) || bytes.HasPrefix(name, []byte("b:"))) {
+			if v == nil && len(name) > 1 && name[1] == ':' && bytes.IndexByte([]byte("tpb"), name[0]) >= 0 {
 				if b := top.Bucket(name); b != nil {
 					perLocale = append(perLocale, b)
 				}

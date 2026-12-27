@@ -4,6 +4,22 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-27: plural texts built (M7.1, v0.8.0)
+
+- **Landed:** `Plural`, `Forms`, `Counted`, `SetForms`, `FormsOf`, `ErrForms`
+  and `Entry.Stale` as locked, with the rules of all 225 locales CLDR lists.
+  Checked with CLDR's own sample numbers, with a key that goes from `Key` to
+  `Plural`, back and forward again, and by fuzzing the fit rule against `fmt`.
+- **Settled from the design's review** ([issue 27](https://github.com/epistemer/i18n/issues/27)),
+  in interface §3.5, §5.4 and §8 for what's built and in §14 for the files.
+- **Decided for you:** a translation's forms are stored as one record, where
+  the design had an entry for each. That's what keeps a page from mixing two
+  languages when one form stops fitting ([ADR 0004](adr/0004-plurals-and-files.md)).
+- **Decided by you:** an exported text says when it was hidden on purpose
+  (`Unit.Hidden`, 2026-12-27). It comes with `Export`.
+- **Next:** a review by the other model family, the release, then PO (M7.2).
+- **Waiting on you:** nothing.
+
 ## 2026-12-26: "50% off" can be translated (v0.7.1)
 
 - **The bug:** `Set` refused "50% Rabatt" for "50% off" with `ErrFormat`.
@@ -27,12 +43,13 @@ taken for you, what's next, and what's waiting on you. The terms are in
   translation for each of the nine shapes, and holds the real formats to the
   old rule.
 - **Next:** a review by the other model family, then the release.
+- **Waiting on you:** nothing.
 
 ## 2026-12-26: plural texts, PO and XLIFF designed and locked (amendment I4)
 
 - **Asked by you:** plural forms, then PO, then XLIFF, as one design you see
   before any code. Not a priority.
-- **Landed:** the design only. [Interface §14](interface.md#14-amendment-i4-plural-texts-and-translation-files)
+- **Landed:** the design only. [Interface §14](interface.md#14-amendment-i4-translation-files)
   has the API and a sample of each file, [ADR 0004](adr/0004-plurals-and-files.md)
   the choices and what the tools did with sample files, and the roadmap has
   M7. Its "JSON first" is gone: PO comes first.

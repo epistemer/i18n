@@ -247,6 +247,7 @@ func TestPublicErrors_BareVariablesNotTer(t *testing.T) {
 		i18n.ErrDefaultLocale,
 		i18n.ErrUnknownKey,
 		i18n.ErrFormat,
+		i18n.ErrForms,
 	} {
 		if _, ok := any(err).(i18n.Ter); ok {
 			t.Errorf("bare variable %v must not implement Ter", err)
@@ -332,6 +333,7 @@ func TestPublicErrors_CatalogMeta(t *testing.T) {
 		meta string
 	}{
 		"errors.i18n.format":         {"the translation's placeholders must match the original's: %s", `{"kind":"invalid","args":["string"]}`},
+		"errors.i18n.forms":          {"this text needs these plural forms: %s", `{"kind":"invalid","args":["string"]}`},
 		"errors.i18n.no_locale":      {"that language isn't available", `{"kind":"not_found","args":[]}`},
 		"errors.i18n.invalid_code":   {`"%s" isn't a valid locale code`, `{"kind":"invalid","args":["string"]}`},
 		"errors.i18n.locale_exists":  {"the locale %s already exists", `{"kind":"conflict","args":["string"]}`},

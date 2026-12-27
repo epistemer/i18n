@@ -1,12 +1,14 @@
 package i18n
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/epistemer/i18n/internal/plural"
 	"github.com/epistemer/i18n/internal/storepb"
 	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
@@ -53,6 +55,7 @@ func withRegistry(r *registry) Option { return func(o *options) { o.reg = r } }
 type Translator struct {
 	db     *bolt.DB
 	source Locale
+	rules  *plural.Rules // the source language's
 	cfg    Config
 	log    *slog.Logger
 	bucket []byte
@@ -90,15 +93,21 @@ func New(db *bolt.DB, source Locale, cfg Config, opts ...Option) *Translator {
 	} else {
 		t.source.Code = code
 	}
+	t.rules = plural.For(t.source.Code)
 	return t
 }
 
 // Load freezes the key registry and syncs it into the store: it stores the
 // source locale's record if absent, refreshes the catalog of keys, and marks
-// keys gone from the code as orphaned (interface §9).
+// keys gone from the code as orphaned (interface §9). It writes nothing when
+// a declaration is wrong, and its error lists every one that is.
 func (t *Translator) Load() error {
-	if err := t.reg.freeze(); err != nil {
-		return err
+	problems := t.reg.freeze()
+	if t.sourceErr == nil { // else there's no language to check the forms against
+		problems = errors.Join(problems, t.reg.checkForms(t.source.Code))
+	}
+	if problems != nil {
+		return problems
 	}
 	if t.sourceErr != nil {
 		return t.sourceErr
@@ -139,7 +148,11 @@ func (t *Translator) Load() error {
 		}
 		for _, k := range t.reg.keys() {
 			e := t.reg.m[k]
-			rec, err := marshal(&storepb.CatalogEntry{Text: e.text, Meta: e.meta})
+			ce := &storepb.CatalogEntry{Text: e.text, Meta: e.meta}
+			if e.plural {
+				ce.Forms = e.forms.record()
+			}
+			rec, err := marshal(ce)
 			if err != nil {
 				return err
 			}
@@ -214,23 +227,39 @@ func (t *Translator) warnAfterLoad() {
 			return nil
 		}
 		return locales.ForEach(func(code, _ []byte) error {
-			texts := sub(top, t.names(string(code)).text)
+			n := t.names(string(code))
+			check := func(k, _ []byte) error {
+				e := t.entryTx(top, string(k))
+				if e == nil {
+					return nil
+				}
+				ov, _ := t.overrideTx(top, string(code), e)
+				if text, misfit := t.misfit(e, string(code), ov); misfit {
+					t.log.Warn("i18n: an override no longer fits its key's format verbs and is skipped when the key gets arguments",
+						"locale", string(code), "key", string(k), "override", text, "code_text", e.text)
+				}
+				return nil
+			}
+			plurals := sub(top, n.plural)
+			if plurals != nil {
+				if err := plurals.ForEach(func(k, v []byte) error {
+					if e := t.entryTx(top, string(k)); e == nil || !e.plural {
+						return nil // left from when the key was a plural one
+					}
+					return check(k, v)
+				}); err != nil {
+					return err
+				}
+			}
+			texts := sub(top, n.text)
 			if texts == nil {
 				return nil
 			}
 			return texts.ForEach(func(k, v []byte) error {
-				text := ""
-				if e := t.reg.m[string(k)]; e != nil {
-					text = e.text
-				} else if ce := catalogEntry(top, string(k)); ce != nil {
-					text = ce.GetText() // an orphan
+				if e := t.entryTx(top, string(k)); e != nil && e.plural && get(plurals, k) != nil {
+					return nil // checked above, with its forms
 				}
-				sig := parseSignature(text)
-				if sig.isFormat() && !fitsText(sig, string(v)) {
-					t.log.Warn("i18n: an override no longer fits its key's format verbs and is skipped when the key gets arguments",
-						"locale", string(code), "key", string(k), "override", string(v), "code_text", text)
-				}
-				return nil
+				return check(k, v)
 			})
 		})
 	})

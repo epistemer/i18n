@@ -162,12 +162,12 @@ M6.4 on its `v0.1.0`.
 
 ### M7. Plural texts and translation files
 
-Amendment I4 ([interface §14](interface.md#14-amendment-i4-plural-texts-and-translation-files),
+Amendment I4 ([interface §14](interface.md#14-amendment-i4-translation-files),
 [ADR 0004](adr/0004-plurals-and-files.md)), locked by epistemer on 2026-12-26
-with its order: plural forms, then PO, then XLIFF. **Not started, and not a
-priority:** other neozp work goes first. Each item is a release of its own.
+with its order: plural forms, then PO, then XLIFF. Each item is a release of
+its own.
 
-- [ ] **M7.1** Plural texts: `Plural`, `Forms`, `Counted`, `SetForms`,
+- [x] **M7.1** Plural texts: `Plural`, `Forms`, `Counted`, `SetForms`,
   `FormsOf`, `Entry.Stale`, and the generated CLDR table.
   *Done when:* CLDR's own sample numbers pass for every language; a key that
   goes from `Key` to `Plural` and back, or through a rollback, loses no
@@ -176,7 +176,8 @@ priority:** other neozp work goes first. Each item is a release of its own.
   *Done when:* an exported file passes `msgfmt -c`, comes back through Poedit
   and translate-toolkit with nothing to save, and tests cover each kind of
   change, an edit between preview and import, and a file whose plural rule was
-  rewritten.
+  rewritten. The reader and its parser of plural rules are fuzzed: a rule that
+  divides by zero, or a number of forms without a limit, is refused.
 - [ ] **M7.3** XLIFF: the package `xliff`.
   *Done when:* an exported file validates against the 2.0 core schema, comes
   back the same way with nothing to save, a reordered placeholder imports with
@@ -188,8 +189,8 @@ priority:** other neozp work goes first. Each item is a release of its own.
 
 - **Why:** when a key's English text changes, translations made from the old
   text go stale without anyone noticing.
-- **Planned in M7.1 and M7.2:** `Entry.Stale` marks them, an export can pick
-  them, and saving the same text again confirms one.
+- **Done in M7.1:** `Entry.Stale` marks them, and saving the same text again
+  confirms one. An export can pick them from M7.2 on.
 - **Open:** whether every source change should mark them (a typo fix
   shouldn't send every locale back).
 

@@ -13,7 +13,7 @@
 | D1 | Source of truth | **The code holds keys and their default text. The store holds what people wrote (overrides), plus a catalog of keys that `Load` refreshes.** An override always beats the code (§5.1) |
 | D2 | Declaring keys | Package-level `var X = i18n.Key("dotted.key", "Default text")`. A global registry, frozen by `Load` |
 | D3 | Store | bbolt. The app passes in a `*bbolt.DB`, normally cfgx's `Store().DB()`. Everything lives under one top-level bucket. No storage interface |
-| D4 | Record format | Protobuf for records. Translated text is stored as raw bytes, so `T` never decodes a message. Generated protobuf types never appear in the API |
+| D4 | Record format | Protobuf for records. A plain text's translation is stored as raw bytes, so its `T` never decodes a message; a plural one is a small record (ADR 0004). Generated protobuf types never appear in the API |
 | D5 | Locales | The **source** locale (the language of the code's defaults) is fixed by the app's code. The **default** locale (what visitors get) comes from config and can change at runtime |
 | D6 | Formatting | Text goes through `fmt.Sprintf` only when `args` are passed. Saving an override checks its verbs against the code's text |
 | D7 | Keys removed from code | Marked orphaned, not deleted. Their overrides survive a rollback. `Prune` deletes them on purpose |
@@ -257,6 +257,58 @@ func L10n(path string) i18n.TKer { return l10n[path] }
 Keys from labels files follow §3.1 like any other: they're permanent, and
 their texts are the English that people translate.
 
+### 3.5 Texts that depend on a count: `Plural` (amendment I4)
+
+```go
+var L10nBooks = i18n.Plural("page.cart.books", i18n.Forms{
+	One:   "%d book",
+	Other: "%d books",
+})
+
+L10nBooks.T(ctx, 3)                   // "3 books"
+components.Badge(L10nBooks.With(len(books))) // a Ter
+```
+
+```go
+type Forms struct{ Zero, One, Two, Few, Many, Other string }
+
+func Plural(key string, text Forms, meta ...byte) *Counted
+
+type Counted struct{ /* unexported */ }
+func (c *Counted) K() string
+func (c *Counted) T(ctx context.Context, n int, args ...any) string
+func (c *Counted) With(n int, args ...any) Ter
+```
+
+- `Forms` has a field for each of CLDR's six plural categories. A language
+  uses some of them: English `One` and `Other`, Arabic all six.
+- **The count can't be forgotten.** `T` takes it as a parameter of its own, so
+  a call without one doesn't compile. A `Counted` isn't a `Ter`, so it can't be
+  handed to a component either, until `With` gives it a count.
+- `n` is the text's first argument, and `args` follow it: in
+  `"%[2]s bought %[1]d books"`, `%[1]d` is the count.
+- **A form for a single number may leave the count out:** English `One` can be
+  `"One book"`. A form that several numbers share must show the count: Russian
+  `One` is 1, 21, 31 and so on, so "one book" would be wrong for 21. Only the
+  count may be left out this way: a text with more arguments keeps them,
+  `"%[2]s bought one book"`.
+- **Checked by `Load`,** with the registry's other problems (§9): a form that
+  the source language needs and isn't given, a form it doesn't use, and forms
+  whose verbs disagree. All of them are listed at once.
+- `n` is a whole number. A negative one uses the form of its absolute value.
+  Counts with decimals aren't covered.
+- The rules come from CLDR, generated into the package, so the core gains no
+  dependency ([ADR 0004](adr/0004-plurals-and-files.md)). A language that CLDR
+  doesn't list has one form, `Other`.
+- Eleven locales, French and Spanish among them, have a form that whole
+  numbers use only at exact millions. It's folded into `Other`, as gettext and
+  Poedit do.
+- In Belarusian, Polish, Russian and Ukrainian no whole number is `Other`, so
+  it isn't asked for. Where one form has to stand for all, it's `Other`, or
+  the last one the language has: the text's **main form**.
+- `Key`'s rules hold for `Plural` too: package-level variables only, and one
+  declaration per key. `Key` and `Plural` for the same key fail `Load`.
+
 ---
 
 ## 4. Setting up
@@ -414,6 +466,33 @@ ctx = i18n.WithContext(ctx, tr, tr.Match(customer.Locale))
 subject := L10nAcceptedSubject.T(ctx)
 ```
 
+### 5.4 Plural texts
+
+Resolution is §5.1's, with one addition: **the language a text is written in
+picks its form.** An Arabic visitor who gets the untranslated English for 2
+sees English's `Other`, "2 books", because English has no form for two.
+
+- A page never mixes two languages by count. A translation is saved with all
+  its forms or none (§8.1), and when the code's verbs change and one of them no
+  longer fits (§5.2), the translation is skipped for every count.
+- A form **fits** when it does as a plain text would (§5.2), with one
+  difference: it may leave out the count when it's for a single number, and has
+  to show it otherwise (§3.5). It always goes through `fmt`, so a literal `%`
+  is written `%%` in every form.
+- `Dynamic`, `DynamicWrap` and `T(ctx, key, ...)` reach a plural key by name:
+  a whole number of any Go type as the first argument is the count. Without
+  one, they give the main form unformatted.
+- **A key that was a plain one** and is `Plural` now still shows its old
+  translation, for every count, until someone saves forms for it.
+  `"Orders: %d"` is right for any number. Rolling back to the plain key, or to
+  a release before v0.8.0, shows that old translation again: `SetForms` stores
+  the forms next to it and leaves it in place.
+- When a newer CLDR gives a language another form, the translations saved
+  before show their main form there.
+- With no translator in the context, nothing says which language the code is
+  written in: 1 shows `One` when there is one, and every other number the main
+  form.
+
 ---
 
 ## 6. Locales
@@ -541,17 +620,36 @@ UI calls.
 ### 8.1 Writing
 
 ```go
-func (t *Translator) Set(code, key, text string) error   // ErrUnknownLocale, ErrUnknownKey, ErrFormat
+func (t *Translator) Set(code, key, text string) error   // ErrUnknownLocale, ErrUnknownKey, ErrFormat, ErrForms
+func (t *Translator) SetForms(code, key string, text Forms) error // the same errors (I4)
 func (t *Translator) Reset(code, key string) (string, error) // removes the override; returns the text now shown
+
+func FormsOf(code string) []FormUse // the forms a language uses, in CLDR's order (I4)
+type FormUse struct {
+	Form     Form
+	Examples []int // for the field's label: 3, 4, 5, 103
+	Single   bool  // one number only, so the count may be left out
+}
+
+type Form string // FormZero, FormOne, FormTwo, FormFew, FormMany, FormOther
+func (f Forms) Get(x Form) string
+func (f *Forms) Set(x Form, text string)
 ```
 
 - `Set` stores `text` as the override of `key` in `code`. It records the source
   text the override was based on: the effective source text (§5.1, steps 2–3)
-  for other locales, the code's text for the source locale. That record is what
-  "needs review" will build on ([roadmap](roadmap.md)).
+  for other locales, the code's text for the source locale. `Entry.Stale`
+  (§8.2) compares that record with today's source text.
+- `SetForms` wants every form that `FormsOf(code)` lists and no other. If one
+  is missing or isn't the language's, `ErrForms` names the forms it needs. All
+  of them empty is an edit that shows nothing, as `Set` with `""` is.
+- `Set` on a plural key is `ErrForms`: an editor that doesn't know plurals
+  can't replace six forms with one by accident. A plain key takes `SetForms`
+  with only `Other`.
 - `Set` accepts registered keys only. Orphaned keys can be read but not edited.
 - `Reset` restores the default. With the override gone, the resolution
-  order applies again.
+  order applies again. For a plural key it removes all the forms, and the text
+  from when the key was a plain one; it returns the main form (§3.5).
 - Each write is one bbolt transaction (about 2.4 ms with fsync).
 
 ### 8.2 Entries
@@ -563,20 +661,38 @@ type Entry struct {
 	Source   string // what T shows in the source locale
 	Override bool   // a person set this value in this locale
 	Base     string // the source text the override was based on; "" without one
-	Misfit   bool   // the override no longer fits the code's text, so T skips it (§5.2)
+	Misfit   bool   // the override, or one of its forms, no longer fits the code's text, so T skips it (§5.2)
 	Meta     []byte // the key's meta
+
+	Plural                        bool // declared with Plural (I4)
+	Forms, SourceForms, BaseForms Forms // of Text, Source and Base
+	Stale                         bool // the source text changed since this override was made
 }
 ```
 
 An entry with `Override == false` is untranslated (in another locale) or
 unedited (in the source locale).
 
+- `Text`, `Source` and `Base` hold the main form of a plural text (§3.5), so a
+  page that only knows plain texts still lists it. `Forms`, `SourceForms` and
+  `BaseForms` hold all of them, each in the forms of the language it's written
+  in: for an untranslated text in Arabic, `Forms` has English's two. A plain
+  text is in `Other`.
+- A plural key that still shows a text from when it was a plain one has that
+  text in every form of `Forms`, ready to be edited and saved.
+- **`Stale` is for plain texts too.** It compares what the override was based
+  on (`Base`) with what `Set` would record now. So it works on every
+  translation already saved, and it follows the text the override really came
+  from: `ar-EG` goes by the `ar` text when there is one, and an edit in the
+  source locale by the code's text. It only marks: `T` still shows the
+  override. Saving the same text again clears it.
+
 ### 8.3 Searching
 
 ```go
 type Query struct {
 	Prefix   string            // keys starting with this
-	Contains string            // case-insensitive, in the key, Text or Source; "" matches all
+	Contains string            // case-insensitive, in the key, or any form of Text or Source; "" matches all
 	Match    func(Entry) bool  // optional; applied before Offset and Limit
 	Offset   int
 	Limit    int               // 0 means no limit
@@ -617,6 +733,7 @@ var (
 	ErrDefaultLocale = errors.New("i18n: the default locale is always offered") // from SetOffered (§6.4)
 	ErrUnknownKey    = errors.New("i18n: unknown key")
 	ErrFormat        = errors.New("i18n: text doesn't fit the code's format verbs")
+	ErrForms         = errors.New("i18n: text doesn't have the plural forms of its language") // I4
 )
 ```
 
@@ -636,6 +753,7 @@ errors.
 | `ErrDefaultLocale` | `errors.i18n.default_locale` | `%s is the default locale, so visitors are always given it` | the canonical code | `conflict` |
 | `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | the key | `not_found` |
 | `ErrFormat` | `errors.i18n.format` | `the translation's placeholders must match the original's: %s` | the code text's verbs | `invalid` |
+| `ErrForms` | `errors.i18n.forms` | `this text needs these plural forms: %s` | the forms, such as `one, few, other` | `invalid` |
 
 - The returned error is an unexported value, like an errors occurrence. Its
   `Error()` is today's text (`i18n: unknown locale: "xx"`), so logs don't
@@ -663,9 +781,8 @@ errors.
   argument to `T` renders its text, not `Error()`.
 - `ErrFormat`'s argument lists the verbs of the code's text, each once, in
   the order they first appear, separated by spaces and written as in the
-  code's text: `%d`, or `%[2]d %[1]s`. A code text that `fmt` can't parse,
-  such as `%d of %*`, can refuse overrides with no complete verb to list;
-  the argument is then the code's text itself.
+  code's text: `%d`, or `%[2]d %[1]s`. For a plural text it's the verbs of the
+  main form.
 - The keys are registered by i18n itself, so every app's catalog lists them
   and its people can edit them like any key. Their meta is errors' (its
   §5.9): `{"kind":"not_found","args":["string"]}`, so an `errors.Key1`
@@ -681,8 +798,9 @@ errors.
 
 `Load` runs in one write transaction:
 
-1. Checks the registry: empty keys, and the same key with different texts or
-   meta. Every problem is reported at once, and nothing is written.
+1. Checks the registry: empty keys, the same key with different texts or
+   meta, and plural texts whose forms aren't right for the source language
+   (§3.5). Every problem is reported at once, and nothing is written.
 2. Stores the source locale's record if absent.
 3. Refreshes the catalog: for each registered key, its current code text and
    meta, and clears its orphan mark. An older release's `Load` writes its own
@@ -717,9 +835,10 @@ Both use the process's registry, so a component test sees the app's real keys.
 
 - Who may edit, and the editing UI.
 - Translating errors, until the errors redesign.
-- Locale-aware numbers and dates, translation files in the repository,
-  fallback chains beyond the base language ([roadmap](roadmap.md)). Plural
-  forms, import and export were here until amendment I4 (§14).
+- Locale-aware numbers and dates, ordinals ("3rd"), counts with decimals,
+  gender, translation files in the repository, fallback chains beyond the base
+  language ([roadmap](roadmap.md)). Plural forms, import and export were here
+  until amendment I4 (§3.5, §14).
 - Reading another library's store. Moving existing translations over is a
   one-off migration for the app, written against the layout in implementation.md.
 - Reading an app's schema. The packages that own tables, enums, routes and
@@ -750,126 +869,21 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-12-22 | **Offered locales** (§6.4; [issue 18](https://github.com/epistemer/i18n/issues/18)). `SetOffered(code, on)` says whether visitors are given a locale, and `Offered()` lists those that are, the default first. `Middleware`, `Match` and `ParseAcceptLanguage` choose among them only, and `Cookie` and `SetCookie` refuse the others with `ErrUnknownLocale`; every other call sees every locale, and texts resolve as before. The default locale is always offered: turning it off is `ErrDefaultLocale`, a new variable whose errors are public as in §8.5. Before this, a locale was served from the moment it was created, and the only way to take it back deleted its texts. A field on `Locale` was considered and not chosen: a caller that builds a `Locale` to change its name would offer the language again by leaving the field out. The API was proposed by Claude and approved by epistemer as written in the issue; Claude chose the `errors.i18n.default_locale` key, text and kind, and `ErrUnknownLocale` for an invalid code. With nobody calling `SetOffered`, nothing changes. In effect from v0.6.0 |
 | 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.7.0 |
 | 2026-12-26 | **Clarified: a plain percent sign isn't a verb** (§5.2). `Set` refused "50% Rabatt" for "50% off", because `fmt` reads `% o` as a verb. The rule said "when the code's text has verbs" and didn't say what counts as one in a text that's shown without `args`. No new exported API; `T` is unchanged. Decided by Claude; overturnable. In effect from v0.7.1 |
-| 2026-12-26 | **Amendment I4: plural texts and translation files** (§14, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. Not built yet; it takes effect with the releases of roadmap M7 |
+| 2026-12-26 | **Amendment I4: plural texts and translation files** (§14, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. The plural texts and `Entry.Stale` are in effect from v0.8.0 (§3.5, §5.4, §8); the files take effect with the next releases of roadmap M7. Clarified by Claude while building, from the design's review ([issue 27](https://github.com/epistemer/i18n/issues/27)): what stands for `Other` in a language without it, what `Stale` compares, one misfit form taking the others with it, and `T` without a translator |
+| 2026-12-27 | **`Unit.Hidden`** (§14.1). An exported text that was hidden on purpose says so, which I4's §14 promised a translator and `Unit` had no field for. Proposed by Claude, approved by epistemer on 2026-12-27. It takes effect with `Export` (roadmap M7.2) |
 
 ---
 
-## 14. Amendment I4: plural texts and translation files
+## 14. Amendment I4: translation files
 
-> Status: **locked by epistemer on 2026-12-26, not built yet.** Plural forms
-> come first, then PO, then XLIFF ([roadmap M7](roadmap.md#m7-plural-texts-and-translation-files)).
-> No release has any of it: §1 to §13 describe what the package does today, and
-> each release folds its part of this section into them. The facts behind the
-> choices are in [ADR 0004](adr/0004-plurals-and-files.md).
+> Status: **locked by epistemer on 2026-12-26, not built yet.** Plural texts,
+> the amendment's first part, are in §3.5, §5.4 and §8 since v0.8.0. PO comes
+> next, then XLIFF ([roadmap M7](roadmap.md#m7-plural-texts-and-translation-files)):
+> §1 to §13 describe what the package does today, and each release folds its
+> part of this section into them. The facts behind the choices are in
+> [ADR 0004](adr/0004-plurals-and-files.md).
 
-### 14.1 Declaring and calling a plural text
-
-```go
-var L10nBooks = i18n.Plural("page.cart.books", i18n.Forms{
-	One:   "%d book",
-	Other: "%d books",
-})
-
-L10nBooks.T(ctx, 3)                   // "3 books"
-components.Badge(L10nBooks.With(len(books))) // a Ter
-```
-
-```go
-type Forms struct{ Zero, One, Two, Few, Many, Other string }
-
-func Plural(key string, text Forms, meta ...byte) *Counted
-
-type Counted struct{ /* unexported */ }
-func (c *Counted) K() string
-func (c *Counted) T(ctx context.Context, n int, args ...any) string
-func (c *Counted) With(n int, args ...any) Ter
-```
-
-- `Forms` has a field for each of CLDR's six plural categories. A language
-  uses some of them: English `One` and `Other`, Arabic all six.
-- **The count can't be forgotten.** `T` takes it as a parameter of its own, so
-  a call without one doesn't compile. A `Counted` isn't a `Ter`, so it can't be
-  handed to a component either, until `With` gives it a count.
-- `n` is the text's first argument, and `args` follow it: in
-  `"%[2]s bought %[1]d books"`, `%[1]d` is the count.
-- **A form for a single number may leave the count out:** English `One` can be
-  `"One book"`. It's formatted without arguments when it uses none. A form that
-  several numbers share must show the count: Russian `One` is 1, 21, 31 and
-  so on, so "one book" would be wrong for 21.
-- **Checked by `Load`,** with the registry's other problems (§9): a form that
-  the source language needs and isn't given, a form it doesn't use, and forms
-  whose verbs disagree. All of them are listed at once.
-- `n` is a whole number. A negative one uses the form of its absolute value.
-  Counts with decimals aren't covered.
-- The rules come from CLDR, generated into the package, so the core gains no
-  dependency. A language that CLDR doesn't list has one form, `Other`.
-- Eleven locales, French and Spanish among them, have a form that whole
-  numbers use only at exact millions. It's folded into `Other`, as gettext and
-  Poedit do.
-
-### 14.2 What a visitor sees
-
-Resolution is §5.1's, with one addition: **the language a text is written in
-picks its form.** An Arabic visitor who gets the untranslated English for 2
-sees English's `Other`, "2 books", because English has no form for two.
-
-- A translation holds all its forms or none, so a page never mixes two
-  languages by count.
-- `Dynamic`, `DynamicWrap` and `T(ctx, key, ...)` reach a plural key by name:
-  a whole number as the first argument is the count. Without one, they give
-  the `Other` form unformatted.
-
-### 14.3 Editing
-
-```go
-func (t *Translator) SetForms(code, key string, text Forms) error // Set's errors, and ErrForms
-
-func FormsOf(code string) []FormUse // the forms a language uses, in CLDR's order
-type FormUse struct {
-	Form     Form
-	Examples []int // for the field's label: 3, 4, 5, 103
-	Single   bool  // one number only, so the count may be left out
-}
-
-type Form string // FormZero, FormOne, FormTwo, FormFew, FormMany, FormOther
-func (f Forms) Get(x Form) string
-func (f *Forms) Set(x Form, text string)
-
-type Entry struct {
-	// ... §8.2's fields, and:
-	Plural      bool
-	Forms       Forms // what T shows in this locale
-	SourceForms Forms
-	BaseForms   Forms
-	Stale       bool // the source text changed since this translation was made
-}
-```
-
-- `SetForms` wants every form that `FormsOf(code)` lists and no other. If one
-  is missing, `ErrForms` names the forms the language needs. All of them empty
-  is an edit that shows nothing, as `Set` with `""` is.
-- `Set` on a plural key is `ErrForms`: an editor that doesn't know plurals
-  can't replace six forms with one by accident. A plain key takes `SetForms`
-  with only `Other`.
-- `Reset` removes all the forms. `Search` looks in all of them. `Misfit` is
-  true when any form no longer fits.
-- `Text`, `Source` and `Base` hold one form of a plural entry (`Other`, or the
-  last form the language has), so today's editor pages still list it.
-- **`Stale` is for plain texts too.** It compares today's source text with the
-  stored `Base`, so it works on every translation already saved. It only marks:
-  `T` still shows the translation. Saving the same text again clears it.
-
-### 14.4 What happens to data stored today
-
-- Nothing is migrated. Plain texts are stored and read as before.
-- When a key changes from `Key` to `Plural`, its old translation still shows,
-  for every count, until someone saves forms for it. `"Orders: %d"` is right
-  for any number.
-- Rolling back to an older release shows that old translation again: `SetForms`
-  stores the forms next to it and leaves it in place, and an older release
-  ignores them. `Reset` removes both.
-
-### 14.5 Export and import
+### 14.1 Export and import
 
 The core turns a locale's texts into plain data and back. Two packages, `po`
 and `xliff`, turn that data into files. Neither format is known to the core,
@@ -907,6 +921,7 @@ type Unit struct {
 	Previous  Forms // the source text a stale translation was made from
 	Text      Forms // the translation; empty when there is none
 	NeedsWork bool
+	Hidden    bool // shows nothing, on purpose: Text is empty and that's the translation
 }
 
 // packages po and xliff
@@ -949,21 +964,25 @@ func (c Changes) Of(kind ChangeKind) Changes
 - **An edit made in the running app wins** over a file exported before it
   (§1's first principle). The store already records when each edit was made,
   and the file carries the time of the export. With no time in the file, every
-  text that would replace a different one is a conflict.
+  text that would replace a different one is a conflict. Both times are in whole
+  seconds, so an edit in the same second as the export is a conflict too.
 - `overwrite` names keys instead of saying "all", so a conflict that appears
   between the preview and the import is never overwritten unseen.
 - One bad entry doesn't stop the others. A file that can't be read, is too
   large, or is for another language changes nothing.
 - An empty translation in a file means "not translated", in both formats. So
   an import never deletes a translation, and a text hidden on purpose with `""`
-  (§12) is exported with a comment that says so, and stays hidden.
+  (§12) stays hidden. Its `Unit` has `Hidden`, and the file a comment that says
+  so to the translator.
 - When the source text changed between export and import, the translation is
   saved with the source text it was made from, so it's `Stale` at once.
-  Otherwise it records what `Set` would (§8.1).
+  Otherwise it records what `Set` would (§8.1). Only the source forms that the
+  `Unit` has are compared, because a format may not have room for all of them:
+  PO holds two.
 - A translation removed with `Reset` after the export comes back as
   `ChangeAdded`. The preview shows it.
 
-### 14.6 The PO file
+### 14.2 The PO file
 
 Slovenian, which has four forms:
 
@@ -975,7 +994,7 @@ msgstr ""
 "Plural-Forms: nplurals=4; plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 ? 2 : 3);\n"
 "X-I18n-Exported: 2026-12-26T04:00:00Z\n"
 
-#. Forms: 1, 101, 201 | 2, 102, 202 | 3, 4, 103 | 0, 5, 6, 7
+#. Forms: 1, 101, 201 | 2, 102, 202 | 3, 4, 103 | 0, 5, 6, 100
 msgctxt "page.cart.books"
 msgid "%d book"
 msgid_plural "%d books"
@@ -1003,10 +1022,13 @@ msgstr "Dostavljeno: %s"
 - `go-format` goes on plain texts with verbs. It isn't put on plural ones, or
   on a translation that leaves an argument out with an index (§5.2), because
   `msgfmt -c` refuses both. The import checks the verbs either way.
+- `Language` is written with a hyphen and read with an underscore too
+  (`ar_EG`). A file without it is refused (`ErrFileSyntax`): nothing would say
+  what its plural forms are.
 - For a regional locale such as `ar-EG`, a stale entry has no previous
   `msgid`: its translation may be based on the `ar` text, not on English.
 
-### 14.7 The XLIFF file
+### 14.3 The XLIFF file
 
 Version 2.0's core, which every 2.x tool reads:
 
@@ -1031,15 +1053,20 @@ Version 2.0's core, which every 2.x tool reads:
 
 - A plain text is one `unit` with the key as its `name`. A plural text is a
   `group` with a `unit` for each form of the target language. The source in
-  each is the source form for that category, or `Other` when it has none.
+  each is the source form for that category. It's the main form when the source
+  has none, and when the source's leaves the count out and the target's can't:
+  French `one` is 0 and 1, so it's never made from "One book".
 - Verbs are placeholders (`<ph>`), so a translation tool can move them but not
-  break them. When a translator changes their order, `Read` writes the
-  explicit indexes (`%[2]d`) that `fmt` needs.
+  break them. When a translator changes their order or leaves one out, `Read`
+  writes the explicit indexes (`%[2]d`) that `fmt` needs. A `%%` is shown as
+  the `%` it prints and read back as `%%`; a `%` in a text without verbs stays
+  as it is.
+- A stale unit has a note with the source text it was made from.
 - `state="initial"` with a translation means it needs work, as `fuzzy` does. A
   segment with no `state` and a translation counts as finished, because some
   tools fill in the translation and leave `state` out.
 
-### 14.8 Limits and safety
+### 14.4 Limits and safety
 
 - `Read` stops at `limit` bytes with `ErrFileSize`. The app passes its own
   limit, from its settings.
@@ -1048,25 +1075,24 @@ Version 2.0's core, which every 2.x tool reads:
 - A PO file's plural rule is arithmetic on `n`, read by the package's own
   small parser with a limit on its length and depth.
 
-### 14.9 New errors
+### 14.5 New errors
 
 Public, as in §8.5:
 
 | Variable | Key | Code text | Argument | Kind |
 |---|---|---|---|---|
-| `ErrForms` | `errors.i18n.forms` | `this text needs these plural forms: %s` | the forms, such as `one, few, other` | `invalid` |
 | `ErrFileSize` | `errors.i18n.file_size` | `the file is larger than %s` | the limit | `invalid` |
 | `ErrFileSyntax` | `errors.i18n.file_syntax` | `the file can't be read at line %d` | the line | `invalid` |
 | `ErrFileLocale` | `errors.i18n.file_locale` | `the file is for the language %s` | the file's code | `invalid` |
 | `ErrFilePlurals` | `errors.i18n.file_plurals` | `the file's plural forms don't match the language %s` | the code | `invalid` |
 
 `func FileError(line int, detail string) error` makes an `ErrFileSyntax`, for
-a format package outside this module.
+a format package outside this module. The other three are made by i18n and the
+two packages here.
 
-### 14.10 Not included
+### 14.6 Not included
 
 - The `labels` generator doesn't change: nothing generates counted texts
   today, and its `L10n(path)` returns a `TKer`, which a `Counted` isn't.
-- Ordinals ("3rd"), decimals and gender.
 - XLIFF 1.2, and 2.2's own plural module ([roadmap](roadmap.md#import-and-export)).
 - The upload page. It's the app's, as the editor is (§11).

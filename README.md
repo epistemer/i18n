@@ -125,8 +125,17 @@ For a key in a locale, `T` shows the first of:
 Text is formatted with `fmt` only when arguments are passed. An argument
 that is itself a label (any `Ter`) is rendered in the same locale first, so
 `L10nHello.T(ctx, L10nServer)` translates both; use `%s` or `%v` for it.
-There's no plural support yet, so prefer texts whose grammar doesn't depend
-on a count.
+
+A text that depends on a count is declared with `Plural` and the forms English
+needs. `T` takes the count, and each translation has the forms of its own
+language: Arabic has six, Japanese one.
+
+```go
+var L10nBooks = i18n.Plural("page.cart.books", i18n.Forms{One: "One book", Other: "%d books"})
+
+L10nBooks.T(ctx, 3)     // "3 books"
+L10nBooks.With(len(bs)) // a label with its count, for a component
+```
 
 A component that takes a label can show a key that needs arguments:
 `With` records them, and the text renders when the component renders.
@@ -143,7 +152,10 @@ For any other label, such as one from `L10n(path)`, use
 An admin page is built on a few calls:
 - `Search(code, Query)` lists keys with their text, the source text, whether
   they were edited, and what an edit was based on.
-- `Set` and `Reset` change one key.
+- `Set` and `Reset` change one key. A plural one takes `SetForms`, and
+  `FormsOf(code)` lists the forms to ask a translator for, with examples of the
+  numbers each is for.
+- `Entry.Stale` marks a translation whose source text has changed since.
 - `CreateLocale`, `UpdateLocale` and `DeleteLocale` manage locales.
 - `SetOffered(code, false)` holds a new language back while it's being
   translated: staff see and edit it, and visitors don't get it. A language
@@ -209,7 +221,9 @@ gives a loaded Translator on a temporary store, and
 - [docs/interface.md](docs/interface.md): the full API contract.
 - [docs/implementation.md](docs/implementation.md): how it's built.
 - [docs/roadmap.md](docs/roadmap.md): what's next, including ideas left out
-  of v1 (plurals, locale-aware formatting, import and export).
+  of v1 (import and export, locale-aware formatting).
 - [CHANGELOG.md](CHANGELOG.md).
 
-Part of the neozp framework, alongside cfgx. License: [MIT](LICENSE).
+Part of the neozp framework, alongside cfgx. License: [MIT](LICENSE). The plural
+rules are data from [Unicode's CLDR](https://cldr.unicode.org), under the
+[Unicode License](internal/plural/cldr/LICENSE).

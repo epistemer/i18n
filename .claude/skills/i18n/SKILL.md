@@ -1,12 +1,13 @@
 ---
 name: i18n
-description: How to use i18n (github.com/epistemer/i18n), the neozp framework's translation and white-labeling library. Use it when declaring translation keys (i18n.Key), rendering text with T(ctx) in templ templates, handlers or background jobs, wiring the locale middleware or cfgx's i18nschema, building an admin page that edits translations or manages locales (Set, Reset, Search, CreateLocale, Prune), or testing code that renders translated text (i18ntest).
+description: How to use i18n (github.com/epistemer/i18n), the neozp framework's translation and white-labeling library. Use it when declaring translation keys (i18n.Key) or texts that depend on a count (i18n.Plural), rendering text with T(ctx) in templ templates, handlers or background jobs, wiring the locale middleware or cfgx's i18nschema, building an admin page that edits translations or manages locales (Set, SetForms, Reset, Search, CreateLocale, Prune), or testing code that renders translated text (i18ntest).
 ---
 
 # Using i18n
 
-Written for **i18n v0.7.1**, which fixes translating a text with a plain
-percent sign. v0.7.0 added `With`, a label with its
+Written for **i18n v0.8.0**, which adds plural texts (`Plural`, `SetForms`,
+`FormsOf`, `ErrForms`; interface §3.5, §5.4, amendment I4) and `Entry.Stale`.
+v0.7.1 fixes translating a text with a plain percent sign. v0.7.0 added `With`, a label with its
 arguments recorded (interface §3.2, amendment I3). v0.6.0 added `SetOffered`,
 `Offered` and `ErrDefaultLocale` (§6.4). v0.5.0 makes `ErrUnknownLocale` public itself
 (interface §8.5, amendment I2): an app that finds a locale missing returns it. v0.4.0 makes the `Translator`'s
@@ -21,7 +22,7 @@ newer, read the repo's CHANGELOG.md for changes since then. The source is
 `https://github.com/epistemer/i18n`. docs/interface.md is the full contract, and
 [reference.md](reference.md) lists every identifier.
 
-Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.7.1`, `i18nschema/v0.1.0`.
+Release tags this skill is written for: `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.7.1`, `v0.8.0`, `i18nschema/v0.1.0`.
 
 This file covers the model, the workflow, the rules and the gotchas.
 
@@ -128,8 +129,21 @@ and its translations stay behind under the old name.
   text has verbs. If the code's verbs change later, `T` skips overrides that
   no longer fit (`Entry.Misfit` flags them) rather than printing
   `%!(EXTRA …)`.
-- **No plurals yet.** Arabic has six plural forms, so prefer texts whose
-  grammar doesn't depend on a count ("Orders: %d", not "%d orders").
+- **A text that depends on a count is a `Plural`** (v0.8.0), never two keys and
+  an `if n == 1`: other languages have up to six forms.
+  `var L10nBooks = i18n.Plural("cart.books", i18n.Forms{One: "One book", Other: "%d books"})`,
+  then `L10nBooks.T(ctx, n)`, or `L10nBooks.With(n)` for a component.
+  - Give the forms the source language uses, English `One` and `Other`. `Load`
+    lists every form that's missing, isn't the language's, or has other verbs.
+  - The count is the first argument (`%[1]d`), other arguments follow it. A
+    form for one number only may leave the count out, and nothing else. A
+    literal `%` is `%%` in every form.
+  - It's a `*Counted`, not a `Ter`: a component gets it through `With(n)`.
+  - `T(ctx, "cart.books", n)` and `Dynamic` work by name; without a whole number
+    first they give the `Other` form unformatted.
+  - Changing a `Key` to a `Plural` keeps its translations: each shows for every
+    count until someone saves forms. The verbs have to stay the same.
+  - A text that reads well for any number ("Orders: %d") can stay a `Key`.
 - **`Ter` is the UI's label type.** Components take an `i18n.Ter`, not a
   string. Wrap data that isn't translated with `i18n.Static(s)`,
   `StaticInt(n)`, `StaticDate(t)` and the like. Use `StaticStringer` for
@@ -235,6 +249,9 @@ see.
 | List or search keys of a locale | `tr.Search(code, i18n.Query{Contains: q, Offset: o, Limit: n})` |
 | Global search over routes | `Query{Prefix: "route.", Match: func(e i18n.Entry) bool { /* decode e.Meta */ }}` |
 | Save an edit | `tr.Set(code, key, text)` (`ErrInvalidCode`, `ErrUnknownKey`, `ErrFormat`, `ErrUnknownLocale`) |
+| Save an edit of a plural text (`Entry.Plural`, v0.8.0) | `tr.SetForms(code, key, forms)`: every form of `i18n.FormsOf(code)` and no other (`ErrForms` names them; `Set`'s errors too). `Set` on a plural key is `ErrForms` |
+| Fields for its forms | one per `i18n.FormsOf(code)`: label it with `f.Examples` ("3, 4, 5, 103"), fill it with `entry.Forms.Get(f.Form)`, collect with `forms.Set(f.Form, text)` |
+| Find translations to look at again (v0.8.0) | `Query{Match: func(e i18n.Entry) bool { return e.Stale \|\| e.Misfit }}`; saving a stale one again, changed or not, clears it |
 | Show its error | `errors.T(ctx, err)` and `errors.KindOf(err).Status()` (github.com/epistemer/errors v0.2.0): e.g. 404 "there's no locale with the code xx", 400 "the translation's placeholders must match the original's: %d" |
 | Undo an edit | `shown, err := tr.Reset(code, key)` returns the text that now shows |
 | Manage locales | `CreateLocale`, `UpdateLocale`, `DeleteLocale` (deleting drops its edits) |
@@ -243,7 +260,10 @@ see.
 
 `Entry` gives the key, the text shown, the source text, whether this locale
 has its own edit (`Override`), what the edit was based on (`Base`), whether it
-no longer fits (`Misfit`), and the key's `Meta`. Authorization and the page
+no longer fits (`Misfit`), whether the source text changed since (`Stale`), and
+the key's `Meta`. For a plural text, `Text`, `Source` and `Base` hold `Other` (or
+the last form the language has), and `Forms`, `SourceForms` and `BaseForms` all
+of them; a plain text is in `Other` there. Authorization and the page
 itself are the app's job.
 
 **Seeding a locale:** write translations only when `CreateLocale` succeeds,

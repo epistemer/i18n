@@ -2,9 +2,12 @@ package i18n
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/epistemer/i18n/internal/plural"
 )
 
 // signature records how a format string uses its arguments, parsed the way
@@ -247,6 +250,74 @@ func fits(code, ov signature) bool {
 func fitsText(sig signature, text string) bool {
 	return text == "" || fits(sig, parseSignature(text))
 }
+
+// misfitForm says why a form can't stand for a plural text whose main form has
+// the signature sig, or "" when it can (interface §5.4). The count is the first
+// argument. Only a form for a single number may leave it out, so one that
+// several numbers share always tells them apart.
+func misfitForm(sig signature, text string, single bool) string {
+	ov := parseSignature(text)
+	if ov.broken {
+		return "isn't a format fmt can read"
+	}
+	for arg, verbs := range ov.uses {
+		for verb := range verbs {
+			if !sig.uses[arg][verb] {
+				return "uses other verbs than the text's main form"
+			}
+		}
+	}
+	if ov.uses[0] == nil && !single {
+		return "must show the count, because more than one number uses it"
+	}
+	for arg := range sig.uses {
+		// Without an explicit index, a verb would get another one's argument.
+		if ov.uses[arg] == nil && !ov.reordered && arg != 0 {
+			return "leaves out an argument that isn't the count"
+		}
+	}
+	return ""
+}
+
+// fitsForms reports whether forms, in a language with these rules, can stand
+// for a plural text whose main form has the signature sig. A hidden text, with
+// nothing in any form, always fits.
+func fitsForms(sig signature, forms Forms, rules *plural.Rules) bool {
+	return misfitOf(sig, forms, rules) == ""
+}
+
+// misfitOf returns the first form that doesn't fit, or "".
+func misfitOf(sig signature, forms Forms, rules *plural.Rules) string {
+	if forms == (Forms{}) {
+		return ""
+	}
+	shared := "" // a text that passed for a form several numbers share
+	for _, u := range slices.Backward(rules.Uses) {
+		text := forms.Get(allForms[u.Form])
+		if text == "" || text == shared {
+			continue
+		}
+		if misfitForm(sig, text, u.Single) != "" {
+			return text
+		}
+		if !u.Single {
+			shared = text
+		}
+	}
+	return ""
+}
+
+// formatCounted applies args, the count first, to a form that fits. A form
+// that uses none of them is formatted with none, so its "%%" is still a
+// percent sign.
+func formatCounted(text string, args []any) string {
+	if !parseSignature(text).hasArgs() {
+		args = nil
+	}
+	return fmt.Sprintf(text, args...)
+}
+
+func sortedVerbs(verbs map[rune]bool) []rune { return slices.Sorted(maps.Keys(verbs)) }
 
 // format applies args to text. With no args, or empty text, text is returned
 // as is (interface §5.2).
