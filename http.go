@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/epistemer/i18n/internal/langtag"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -86,7 +87,7 @@ func (t *Translator) acceptTx(tx *bolt.Tx, header string) (Locale, bool) {
 		if l, ok := t.offeredTx(tx, tag); ok {
 			return l, true
 		}
-		if base := baseLanguage(tag); base != "" {
+		if base := langtag.Base(tag); base != "" {
 			if l, ok := t.offeredTx(tx, base); ok {
 				return l, true
 			}

@@ -9,13 +9,14 @@ import (
 	"sync/atomic"
 
 	"github.com/epistemer/i18n/internal/plural"
+	"github.com/epistemer/i18n/internal/verbs"
 )
 
 // entry is one registered key.
 type entry struct {
 	key, text string // for a plural text, text is its main form
 	meta      []byte
-	sig       signature // verbs of text, parsed once
+	sig       verbs.Signature // verbs of text, parsed once
 	plural    bool
 	forms     Forms // a plain text is in Other
 }
@@ -24,7 +25,7 @@ type entry struct {
 // it in Other.
 func newEntry(key string, forms Forms, isPlural bool, meta []byte) *entry {
 	text := forms.main()
-	return &entry{key: key, text: text, meta: bytes.Clone(meta), sig: parseSignature(text), plural: isPlural, forms: forms}
+	return &entry{key: key, text: text, meta: bytes.Clone(meta), sig: verbs.Parse(text), plural: isPlural, forms: forms}
 }
 
 // registry holds the keys declared with Key and Plural. The package uses one, reg.
@@ -151,11 +152,11 @@ func formProblems(e *entry, rules *plural.Rules) []string {
 	if e.text == "" {
 		return problems
 	}
-	if e.sig.broken {
+	if e.sig.Broken {
 		add("fmt can't format %q", e.text)
 		return problems
 	}
-	for _, verb := range sortedVerbs(e.sig.uses[0]) {
+	for _, verb := range sortedVerbs(e.sig.Uses[0]) {
 		if !strings.ContainsRune("*vTbcdoOqxXU", verb) {
 			add("%q shows the count, its first argument, with %%%c, which isn't for whole numbers", e.text, verb)
 			return problems

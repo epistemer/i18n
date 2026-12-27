@@ -4,7 +4,9 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/epistemer/i18n/internal/langtag"
 	"github.com/epistemer/i18n/internal/plural"
+	"github.com/epistemer/i18n/internal/verbs"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -169,7 +171,7 @@ func (t *Translator) resolveTx(tx *bolt.Tx, code, name string, e *entry, args []
 	}
 
 	k := []byte(name)
-	var sig signature // a key the catalog has never seen has none
+	var sig verbs.Signature // a key the catalog has never seen has none
 	if e != nil {
 		sig = e.sig
 	}
@@ -192,7 +194,7 @@ func (t *Translator) resolveTx(tx *bolt.Tx, code, name string, e *entry, args []
 func (t *Translator) chain(code string) []string {
 	out := make([]string, 0, 3)
 	out = append(out, code)
-	if base := baseLanguage(code); base != "" && base != code {
+	if base := langtag.Base(code); base != "" && base != code {
 		out = append(out, base)
 	}
 	if src := t.source.Code; src != code && (len(out) < 2 || out[1] != src) {

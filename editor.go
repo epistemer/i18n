@@ -140,7 +140,7 @@ func (t *Translator) misfit(e *entry, code string, text Forms) (string, bool) {
 		bad := misfitOf(e.sig, text, plural.For(code))
 		return bad, bad != ""
 	}
-	return text.Other, e.sig.isFormat() && !fitsText(e.sig, text.Other)
+	return text.Other, e.sig.IsFormat() && !fitsText(e.sig, text.Other)
 }
 
 // baseTx is the source text an override in code is based on: the code's text

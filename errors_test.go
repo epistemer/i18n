@@ -360,7 +360,7 @@ func TestPublicErrors_CatalogMeta(t *testing.T) {
 	}
 }
 
-// A code text fmt can't parse refuses overrides that formatVerbs finds no
+// A code text fmt can't parse refuses overrides that verbs.List finds no
 // verb for; the message then shows the code text instead of nothing.
 func TestPublicErrors_FormatBrokenCodeText(t *testing.T) {
 	tr := openTestTranslator(t)

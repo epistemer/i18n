@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/epistemer/i18n/internal/plural"
+	"github.com/epistemer/i18n/internal/verbs"
 )
 
 // Sentinel errors wrapped by the Translator's returned errors. Compare with
@@ -130,12 +131,12 @@ func unknownKeyError(key string) *pubError {
 }
 
 // formatError's argument is the code text's verbs. Set refuses a text only
-// when the code's is a format (signature.isFormat), so there's always one.
+// when the code's is a format (verbs.Signature.IsFormat), so there's always one.
 func formatError(text, key, codeText string) *pubError {
 	return newPubError(
 		ErrFormat,
 		keyErrFormat,
-		formatVerbs(codeText),
+		verbs.List(codeText),
 		fmt.Sprintf("%s: %q for key %q, whose code text is %q", ErrFormat, text, key, codeText),
 	)
 }
