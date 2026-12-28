@@ -4,6 +4,76 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-28: the third, fourth and fifth looks at M7.3, by Gemini
+
+Nothing here was released. Fifteen faults were real and are mended:
+
+- **Typed verbs, ten of the fifteen:** `%-d`, `%[2d` and `%* items` were shown to
+  people; `%02d` beside `%*d`, `%s` after a verb with an index, and "%discount" after
+  a number printed an argument where none belongs; and two texts that nobody had
+  touched came back marked. *How they got in:* `Read` tried to tell a typed verb
+  from a percent sign. Five times it got a better rule for that, and each had its
+  own holes, because the text alone doesn't say it. Now `Read` doesn't ask. `Write`
+  makes a placeholder of each percent sign, as it does of each verb, so one in the
+  text was typed, and a person looks. Some 230 lines of code went. *What it costs:* a
+  translator who types "50%" in a text that has verbs gets it marked, and uses the
+  source's placeholder, or saves it on the page of that text. *Why nothing caught it:* the tests held
+  the mistakes somebody had thought of, and the fuzz test excused every text that
+  shows a verb. It excuses nothing now, and any typed percent sign fails
+  `TestRead_TypedPercent`.
+- **Memory and time, four:** files of nothing but `%s`, or `<ph/>`, took up to 170
+  times their size; a thousand typed placeholders before them took minutes; and a placeholder of 16 MB
+  that is named 10,000 times was put together each time. *Why nothing caught it:*
+  the test with large texts looked at the time only, and had each shape alone.
+- **A placeholder's own text, one:** a percent sign in it that is no verb needs
+  work now, and so does one that shows another argument's index, or nothing.
+- **Seen in Poedit, before the push:** a percent sign shown as `%` is put by Poedit
+  in the place of every percent sign of the text, those in its verbs too. It's
+  shown as `%%`.
+
+## 2026-12-28: the second look at the mends, by Gemini
+
+Nothing here was released. M7.1 and M7.2 were clean. In M7.3 six faults were real
+and are mended:
+
+- **Typed verbs, four times over:** `%[1]s` and `%s` typed for two arguments
+  printed the first one twice; `%[2].2f`, which `fmt` can't read, and a mistyped
+  count beside "One book" were shown to people; and a verb split over two
+  placeholders at the end of a text put arguments in another's place. *How it got
+  in:* the last mend took each case that was found, and had no rule for the rest.
+  The rule now: what's typed is a placeholder, or plain text that can't be meant
+  for one, or a person has to look. *Why nothing caught it:* the tests held the
+  cases somebody had thought of, and the fuzz test starts from files that `Write`
+  made, which have no typing in them. `TestRead_TypedVerbs` now types and moves at
+  random, 40,000 times, and compares what is printed with what was put where. It
+  found one more.
+- **Time, and memory, by the square of the size:** looking for the text of a
+  placeholder that has only its id, and a placeholder of very many verbs. One that
+  repeats its id could also make a huge text of a small file: each id now counts
+  once. *Why nothing caught it:* the test with large texts had none of this shape.
+- **Later points taken along:** "100%er" and "50%off" beside a placeholder that's
+  left out stay as they are, and a tool's own "50% off" makes no format of a text.
+
+## 2026-12-28: the review of M7.3, by Gemini
+
+Nothing here was released. Five faults were real and are mended:
+
+- **A verb typed as text** passed the check and was shown to people in two
+  cases: `%d` in the place of "One book", and a mistyped one where another
+  placeholder had moved. *How it got in:* `Read` made a percent sign of all it
+  didn't know, and `Set` takes a percent sign. *Why nothing caught it:* two tests
+  asserted it, with "and the import refuses it" in mind, and none imported it.
+- **An argument in another's place:** a placeholder that repeats an argument
+  didn't say which, and a tool's own placeholder in the source made `Read`
+  forget what the others stand for. *Why nothing caught it:* the tests moved the
+  source's own placeholders only.
+- **Time by the square of the size,** for very many placeholders with as many
+  percent signs. The same gap in the tests as for PO, and now a test like it.
+- **Later points taken along:** a group known by its id, segments that are far
+  apart in `order`, a copied space in an untranslated unit, a width or precision
+  that the translator changed, and the note of a text from before its key had
+  forms, for a source language without `other`.
+
 ## 2026-12-28: the reviews of M7.1 and M7.2, by Gemini
 
 Nothing here was released. Nine faults were real and are mended:
@@ -28,6 +98,21 @@ Nothing here was released. Nine faults were real and are mended:
   the forms alone, `\x` escapes and letters split over two strings, more
   spellings of the charset, strings after `#|` and `#~`, and an export time that
   is still to come.
+
+## 2026-12-27: XLIFF files (M7.3, v0.10.0)
+
+- **Landed:** the package `xliff`, as locked. Its files validate against the
+  core schema for every language, come back from Poedit and translate-toolkit
+  with nothing to save, and a placeholder that a translator moved gets its
+  explicit index.
+- **Settled while building** (interface §8.8): a unit that's cut into segments
+  and only partly translated needs work; a verb that a translator typed in place
+  of moving its placeholder is read as the placeholder; and when a unit may show
+  the main source form in place of its own, the import doesn't compare that form.
+- **M7 is complete.** What it leaves out (XLIFF 1.2, 2.2's plural module, CSV,
+  JSON) is in the roadmap's Later list.
+- **Next:** the three releases in order: v0.8.0, v0.9.0, v0.10.0.
+- **Waiting on you:** nothing.
 
 ## 2026-12-27: export, import and PO files (M7.2, v0.9.0)
 

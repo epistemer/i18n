@@ -57,6 +57,8 @@ text from it: that comes from the running code.
 ```
 github.com/epistemer/i18n             the core: keys, Translator, T, middleware
                                       + genx.meta.yaml, labels.go.tmpl: the labels generator (§3.4)
+github.com/epistemer/i18n/po          reads and writes gettext PO files (§8.7)
+github.com/epistemer/i18n/xliff       reads and writes XLIFF 2.0 files (§8.8)
 github.com/epistemer/i18n/i18nschema  cfgx schema fragment (the only package that imports cfgx)
 github.com/epistemer/i18n/i18ntest    test helpers
 github.com/epistemer/i18n/labels      the generator's tests, a nested module (requires genx)
@@ -808,8 +810,9 @@ of its own makes an `ErrFileSyntax` with
 ### 8.6 Export and import (amendment I4)
 
 The core turns a locale's texts into plain data and back. The package `po`
-turns that data into files (§8.7), and `xliff` will too (§14). Neither format
-is known to the core, so anyone can add another in a package of their own.
+turns that data into PO files (§8.7), and `xliff` into XLIFF ones (§8.8).
+Neither format is known to the core, so anyone can add another in a package of
+their own.
 
 ```go
 // Download
@@ -846,7 +849,7 @@ type Unit struct {
 	Hidden    bool // shows nothing, on purpose: Text is empty and that's the translation
 }
 
-// package po
+// packages po and xliff, each
 func Write(w io.Writer, f i18n.Translations) error
 func Read(r io.Reader, limit int64) (i18n.Translations, error) // 0 means 16 MiB
 ```
@@ -911,7 +914,7 @@ func (c Changes) Of(kind ChangeKind) Changes
   `ar-EG`), which no file has. When someone edits that after the export, or may
   have because the file has no time, the regional text is `Stale` too.
 - Texts that stay as they are aren't in `Changes`. When a file has a key twice,
-  the first counts; `po.Read` refuses such a file.
+  the first counts; `po.Read` and `xliff.Read` refuse such a file.
 - A `Translations` without a `Locale` is taken for any locale.
 - A translation removed with `Reset` after the export comes back as
   `ChangeAdded`. The preview shows it.
@@ -974,6 +977,72 @@ msgstr "Dostavljeno: %s"
   refused.
 - For a regional locale such as `ar-EG`, a stale entry has no previous
   `msgid`: its translation may be based on the `ar` text, not on English.
+
+### 8.8 The XLIFF file (amendment I4)
+
+Version 2.0's core, which every 2.x tool reads:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="sl">
+  <file id="i18n" xml:space="preserve">
+    <notes>
+      <note id="n1" category="i18n-exported">2026-12-26T04:00:00Z</note>
+    </notes>
+    <group id="g1" name="page.cart.books" type="i18n:plural">
+      <unit id="u1.one" name="page.cart.books[one]" type="i18n:one">
+        <notes>
+          <note id="n1">For the numbers 1, 101, 201</note>
+        </notes>
+        <segment state="translated">
+          <source><ph id="1" equiv="%d" disp="%d"/> book</source>
+          <target><ph id="1" equiv="%d" disp="%d"/> knjiga</target>
+        </segment>
+      </unit>
+      <!-- the same for two, few and other -->
+    </group>
+    <unit id="u2" name="page.order.delivered">
+      <notes>
+        <note id="n1" category="i18n-previous">Delivered to %s</note>
+      </notes>
+      <segment state="initial" subState="i18n:stale">
+        <source>Delivered to <ph id="1" equiv="%s" disp="%s"/> on <ph id="2" equiv="%s" disp="%s"/></source>
+        <target>Dostavljeno: <ph id="1" equiv="%s" disp="%s"/></target>
+      </segment>
+    </unit>
+  </file>
+</xliff>
+```
+
+- A plain text is one `unit` with the key as its `name`. A plural text is a
+  `group` with a `unit` for each form of the target language. The source in
+  each is the source form for that category. It's the main form when the source
+  has none, and when the source's leaves the count out and the target's can't:
+  French `one` is 0 and 1, so it's never made from "One book".
+- Verbs are placeholders (`<ph>`), so a translation tool can move them but not
+  break them. When a translator changes their order or leaves one out, `Read`
+  writes the explicit indexes (`%[2]d`) that `fmt` needs.
+- In a text with verbs, and in a plural one, each `%%` is a placeholder too,
+  shown as `%%`. So a percent sign that stands in the text of a translation was
+  typed, and the unit needs work, whatever follows it: `Read` doesn't guess
+  whether "%d" or "50%discount" is meant for a verb. The unit needs work as well
+  when a placeholder isn't one of the source's and doesn't say which argument it
+  stands for. A `%` in a text without verbs stays as it is.
+- A unit with more than 10,000 placeholders and percent signs in them needs work,
+  and isn't taken apart.
+- A translation may print an argument more often than the source does. That
+  placeholder shows its index (`disp="%[2]s"`), so it can be moved too.
+- A stale unit has a note with the source text it was made from.
+- `state="initial"` with a translation means it needs work, as `fuzzy` does. A
+  segment with no `state` and a translation counts as finished, because some
+  tools fill in the translation and leave `state` out.
+- `Read` puts the segments of a unit back together, in the order the file gives
+  them; a unit with only some of them translated needs work. It leaves out what
+  other tools add: marks around parts of a text, and elements of other
+  namespaces. A unit without a `name` has its `id` as the key.
+- **Limits:** `Read`'s limit and its errors are those of `po` (§8.7). It takes
+  versions 2.0 and 2.1 in UTF-8 only, refuses a file with a `DOCTYPE` or a key
+  twice, and elements nested more than 32 deep, and never opens an address.
 
 ---
 
@@ -1053,65 +1122,5 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-12-22 | **Offered locales** (§6.4; [issue 18](https://github.com/epistemer/i18n/issues/18)). `SetOffered(code, on)` says whether visitors are given a locale, and `Offered()` lists those that are, the default first. `Middleware`, `Match` and `ParseAcceptLanguage` choose among them only, and `Cookie` and `SetCookie` refuse the others with `ErrUnknownLocale`; every other call sees every locale, and texts resolve as before. The default locale is always offered: turning it off is `ErrDefaultLocale`, a new variable whose errors are public as in §8.5. Before this, a locale was served from the moment it was created, and the only way to take it back deleted its texts. A field on `Locale` was considered and not chosen: a caller that builds a `Locale` to change its name would offer the language again by leaving the field out. The API was proposed by Claude and approved by epistemer as written in the issue; Claude chose the `errors.i18n.default_locale` key, text and kind, and `ErrUnknownLocale` for an invalid code. With nobody calling `SetOffered`, nothing changes. In effect from v0.6.0 |
 | 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.7.0 |
 | 2026-12-26 | **Clarified: a plain percent sign isn't a verb** (§5.2). `Set` refused "50% Rabatt" for "50% off", because `fmt` reads `% o` as a verb. The rule said "when the code's text has verbs" and didn't say what counts as one in a text that's shown without `args`. No new exported API; `T` is unchanged. Decided by Claude; overturnable. In effect from v0.7.1 |
-| 2026-12-26 | **Amendment I4: plural texts and translation files** (§14, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. The plural texts and `Entry.Stale` are in effect from v0.8.0 (§3.5, §5.4, §8); `Export`, `Preview`, `Import` and `po` from v0.9.0 (§8.6, §8.7); `xliff` takes effect with the next release of roadmap M7 (§14). Clarified by Claude while building, from the design's review ([issue 27](https://github.com/epistemer/i18n/issues/27)): what stands for `Other` in a language without it, what `Stale` compares, one misfit form taking the others with it, and `T` without a translator |
+| 2026-12-26 | **Amendment I4: plural texts and translation files** (§3.5, §5.4, §8, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. The plural texts and `Entry.Stale` are in effect from v0.8.0 (§3.5, §5.4, §8); `Export`, `Preview`, `Import` and `po` from v0.9.0 (§8.6, §8.7); `xliff` from v0.10.0 (§8.8). Clarified by Claude while building, from the design's review ([issue 27](https://github.com/epistemer/i18n/issues/27)): what stands for `Other` in a language without it, what `Stale` compares, one misfit form taking the others with it, and `T` without a translator |
 | 2026-12-27 | **`Unit.Hidden`** (§8.6). An exported text that was hidden on purpose says so, which I4 promised a translator and `Unit` had no field for. Proposed by Claude, approved by epistemer on 2026-12-27. In effect from v0.9.0, with `Export` |
-
----
-
-## 14. Amendment I4: the XLIFF file
-
-> Status: **locked by epistemer on 2026-12-26, not built yet.** Plural texts,
-> the amendment's first part, are in §3.5, §5.4 and §8 since v0.8.0, and the
-> import, the export and PO files in §8.6 and §8.7 since v0.9.0. XLIFF is what's
-> left ([roadmap M7](roadmap.md#m7-plural-texts-and-translation-files)). The
-> facts behind the choices are in [ADR 0004](adr/0004-plurals-and-files.md).
-
-### 14.1 The XLIFF file
-
-Version 2.0's core, which every 2.x tool reads:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="sl">
-  <file id="i18n" xml:space="preserve">
-    <notes><note id="exported" category="i18n-exported">2026-12-26T04:00:00Z</note></notes>
-    <group id="g1" name="page.cart.books" type="i18n:plural">
-      <unit id="u1.one" name="page.cart.books[one]" type="i18n:one">
-        <notes><note>For the numbers 1, 101, 201</note></notes>
-        <segment state="translated">
-          <source><ph id="1" equiv="%d" disp="%d"/> book</source>
-          <target><ph id="1" equiv="%d" disp="%d"/> knjiga</target>
-        </segment>
-      </unit>
-      <!-- the same for two, few and other -->
-    </group>
-  </file>
-</xliff>
-```
-
-- A plain text is one `unit` with the key as its `name`. A plural text is a
-  `group` with a `unit` for each form of the target language. The source in
-  each is the source form for that category. It's the main form when the source
-  has none, and when the source's leaves the count out and the target's can't:
-  French `one` is 0 and 1, so it's never made from "One book".
-- Verbs are placeholders (`<ph>`), so a translation tool can move them but not
-  break them. When a translator changes their order or leaves one out, `Read`
-  writes the explicit indexes (`%[2]d`) that `fmt` needs. A `%%` is shown as
-  the `%` it prints and read back as `%%`; a `%` in a text without verbs stays
-  as it is.
-- A stale unit has a note with the source text it was made from.
-- `state="initial"` with a translation means it needs work, as `fuzzy` does. A
-  segment with no `state` and a translation counts as finished, because some
-  tools fill in the translation and leave `state` out.
-
-### 14.2 Limits and safety
-
-`Read`'s limit and its errors are those of `po` (§8.7). It takes UTF-8 only,
-refuses a file with a `DOCTYPE` and elements nested more than 32 deep, and never
-opens an address.
-
-### 14.3 Not included
-
-- The `labels` generator doesn't change: nothing generates counted texts
-  today, and its `L10n(path)` returns a `TKer`, which a `Counted` isn't.
-- XLIFF 1.2, and 2.2's own plural module ([roadmap](roadmap.md#import-and-export)).

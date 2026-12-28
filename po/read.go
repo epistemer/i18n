@@ -16,8 +16,6 @@ import (
 	"github.com/epistemer/i18n/internal/plural"
 )
 
-const defaultLimit = 16 << 20
-
 // Read reads a PO file, of at most limit bytes; 0 means 16 MiB. The file has
 // to be in UTF-8 and to say its language.
 //
@@ -28,17 +26,10 @@ const defaultLimit = 16 << 20
 // Errors: i18n.ErrFileSize, i18n.ErrFileSyntax, i18n.ErrFilePlurals, and what r
 // returns.
 func Read(r io.Reader, limit int64) (i18n.Translations, error) {
-	if limit <= 0 {
-		limit = defaultLimit
-	}
-	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
+	raw, err := fileerr.ReadAll(r, limit)
 	if err != nil {
-		return i18n.Translations{}, fmt.Errorf("i18n/po: read the file: %w", err)
+		return i18n.Translations{}, err
 	}
-	if int64(len(raw)) > limit {
-		return i18n.Translations{}, fileerr.Size(limit)
-	}
-	raw = bytes.TrimPrefix(raw, []byte("\ufeff"))
 	entries, err := parse(raw)
 	if err != nil {
 		return i18n.Translations{}, err

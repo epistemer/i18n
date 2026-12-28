@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.0 (2026-12-28)
+
+- **XLIFF files** (interface §8.8, amendment I4): the new package `xliff` writes
+  and reads XLIFF 2.0, the format translation agencies and their tools exchange,
+  with the same two functions as `po`. Formatting verbs are placeholders in the
+  file: a translator can move one or leave it out, and the text that comes back
+  has the explicit indexes (`%[2]d`) it needs.
+
 ## v0.9.0 (2026-12-28)
 
 - **Translations as files** (interface §8.6, amendment I4).

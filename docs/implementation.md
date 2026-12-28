@@ -23,8 +23,9 @@ i18n/                    package i18n
   internal/plural/       CLDR's plural rules: the generated table, its generator (gen/) and its source (cldr/)
   internal/verbs/        reads a text's formatting verbs as fmt does (§5)
   internal/langtag/      BCP 47 codes (§8)
-  internal/fileerr/      lets po return the core's public errors
+  internal/fileerr/      lets po and xliff return the core's public errors
 po/                      reads and writes gettext PO files
+xliff/                   reads and writes XLIFF 2.0 files
 i18nschema/              the cfgx schema fragment (its own module, ADR 0002)
 i18ntest/                New and Context for tests
 examples/basic/          a net/http app wired with cfgx, run by the e2e tests (its own module)
@@ -308,6 +309,11 @@ scale.
   `planTx` decides what happens to one text: the time of an edit comes from its
   `Base` record, and one without a record counts as edited since. Times are
   whole seconds, so the second of the export counts as after it.
+- **`xliff.Read`** finds what a placeholder stands for by its `id` in the
+  source. `translation` keeps the text as the translator left it when `fmt`
+  would give each directive those arguments, and writes them all with explicit
+  indexes when it wouldn't. A directive whose argument nobody can tell gets the
+  one after the last, which `Set` refuses.
 - **Locale operations** canonicalize the code first, then act as §2.1
   describes. `Locales` walks `locales`, which bbolt keeps in byte order.
 
@@ -360,9 +366,12 @@ SameSite: Lax}`. `ClearCookie` writes the same name with `MaxAge: -1`.
   `SetForms` as its translation formats cleanly for every form, and a form that
   several numbers share shows which one it is.
 - Every language CLDR lists, with its own sample numbers, and once more through
-  a PO file.
+  a PO file and an XLIFF one, there from seven source languages.
 - `po`'s `FuzzRead` and `FuzzRule`; `msgfmt -c` checks its files where gettext
   is installed.
+- `xliff`'s `FuzzRead`, and `FuzzTranslation`: a translation that fits comes
+  back from a file unchanged. `verbs`' `FuzzIndexed`: a directive written with
+  explicit indexes prints the same.
 - Edge cases from the interface:
   - an empty override, with and without `args`, and removed by `Reset`;
   - the orphan lifecycle: rollback, `Orphans`, `Prune` deleting from every

@@ -4,6 +4,7 @@ package verbs
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,20 +42,81 @@ func (s *Signature) use(arg int, verb rune) {
 
 // Parse parses format as fmt.Sprintf would, without arguments.
 func Parse(format string) Signature {
-	sig, _ := parseFormat(format, false)
-	return sig
+	return parseFormat(format, nil)
 }
 
 // List returns the distinct format directives of format, each spelled
 // as written, in order of first appearance and joined by a single space.
 func List(format string) string {
-	_, verbs := parseFormat(format, true)
+	var verbs []string
+	for _, p := range Split(format) {
+		if p.Args != nil && !slices.Contains(verbs, p.Text) {
+			verbs = append(verbs, p.Text)
+		}
+	}
 	return strings.Join(verbs, " ")
 }
 
-func parseFormat(format string, collectVerbs bool) (Signature, []string) {
+// Part is a piece of a format: a directive that uses arguments, or the text
+// between two of them, a "%%" included.
+type Part struct {
+	Text string // as written
+	Args []int  // the arguments a directive uses, in order; the last is its verb's
+	lits []string
+}
+
+// Indexed returns a directive with the arguments it uses written out:
+// "%[1]d" for "%d".
+func (p Part) Indexed() string {
+	var b strings.Builder
+	for i, lit := range p.lits {
+		b.WriteString(lit)
+		if i < len(p.Args) {
+			b.WriteString("[" + strconv.Itoa(p.Args[i]+1) + "]")
+		}
+	}
+	return b.String()
+}
+
+// lit adds text that doesn't use an argument. Without a Part, nothing is kept.
+func (p *Part) lit(s string) {
+	if p != nil {
+		p.lits[len(p.lits)-1] += s
+	}
+}
+
+// arg adds the use of an argument by a '*' or a verb.
+func (p *Part) arg(n int, s string) {
+	if p != nil {
+		p.Args = append(p.Args, n)
+		p.lits = append(p.lits, s)
+	}
+}
+
+// Split cuts a format into its directives and the texts around them. What fmt
+// can't read is text.
+func Split(format string) []Part {
+	var parts []Part
+	end := 0
+	text := func(to int) {
+		if to > end {
+			parts = append(parts, Part{Text: format[end:to]})
+		}
+	}
+	parseFormat(format, func(from, to int, p Part) {
+		text(from)
+		p.Text = format[from:to]
+		parts = append(parts, p)
+		end = to
+	})
+	text(len(format))
+	return parts
+}
+
+// parseFormat calls visit, when there is one, for each directive that uses an
+// argument, with where it stands.
+func parseFormat(format string, visit func(from, to int, p Part)) Signature {
 	var sig Signature
-	var verbs []string
 	argNum := 0
 	end := len(format)
 	bracket := strings.LastIndexByte(format, ']') // so that no index looks for one in vain
@@ -75,6 +137,10 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 			minus = minus || format[i] == '-'
 			i++
 		}
+		var part *Part
+		if visit != nil {
+			part = &Part{lits: []string{format[pct:i]}}
+		}
 		good := true
 
 		// An index, then a '*' width or a numeric width.
@@ -82,6 +148,7 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 		argNum, i, afterIndex, good = argIndex(&sig, format, i, argNum, bracket, good)
 		if i < end && format[i] == '*' {
 			sig.use(argNum, '*')
+			part.arg(argNum, "*")
 			argNum++
 			i++
 			afterIndex = false
@@ -94,6 +161,7 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 				break
 			}
 			width = i > start
+			part.lit(format[start:i])
 			if afterIndex && width { // "%[3]2d"
 				good = false
 			}
@@ -102,21 +170,25 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 		// A precision: '.', an index, then '*' or digits.
 		if i < end && format[i] == '.' {
 			i++
+			part.lit(".")
 			if afterIndex { // "%[3].2d"
 				good = false
 			}
 			argNum, i, afterIndex, good = argIndex(&sig, format, i, argNum, bracket, good)
 			if i < end && format[i] == '*' {
 				sig.use(argNum, '*')
+				part.arg(argNum, "*")
 				argNum++
 				i++
 				afterIndex = false
 			} else {
+				start := i
 				var ok bool
 				if i, ok = digits(format, i); !ok {
 					sig.Broken = true
 					break
 				}
+				part.lit(format[start:i])
 			}
 		}
 
@@ -136,18 +208,17 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 			sig.Broken = true // %!v(BADINDEX)
 		default:
 			sig.use(argNum, verb)
+			part.arg(argNum, string(verb))
 			argNum++
 			if isVerb(verb) && !space && (!minus || width) {
 				sig.certain = true
 			}
-			if collectVerbs {
-				if d := format[pct:i]; !slices.Contains(verbs, d) {
-					verbs = append(verbs, d)
-				}
+			if visit != nil {
+				visit(pct, i, *part)
 			}
 		}
 	}
-	return sig, verbs
+	return sig
 }
 
 // argIndex reads an optional "[n]" at format[i:], as fmt's argNumber does.

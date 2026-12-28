@@ -186,6 +186,9 @@ it's listed as a conflict, and the import overwrites it only when it's told its
 key. An entry that doesn't fit is refused with its reason, and the others are
 saved.
 
+A translation agency usually asks for XLIFF. The package `xliff` has the same two
+functions, for XLIFF 2.0.
+
 ## With cfgx
 
 Apps configured with [cfgx](https://github.com/epistemer/cfgx) declare the
@@ -243,7 +246,7 @@ gives a loaded Translator on a temporary store, and
 - [docs/interface.md](docs/interface.md): the full API contract.
 - [docs/implementation.md](docs/implementation.md): how it's built.
 - [docs/roadmap.md](docs/roadmap.md): what's next, including ideas left out
-  of v1 (XLIFF files, locale-aware formatting).
+  of v1 (locale-aware formatting, more file formats).
 - [CHANGELOG.md](CHANGELOG.md).
 
 Part of the neozp framework, alongside cfgx. License: [MIT](LICENSE). The plural
