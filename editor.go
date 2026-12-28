@@ -192,6 +192,10 @@ func (t *Translator) Reset(code, key string) (string, error) {
 			}
 		}
 		// The same transaction, so it sees its own delete.
+		if e := t.reg.m[key]; e != nil && e.plural {
+			text = t.fallbackTx(top, canon, e).main() // T always has a count, so it skips what doesn't fit
+			return nil
+		}
 		text = t.resolveTx(tx, canon, key, nil, nil).text
 		return nil
 	})
@@ -330,7 +334,8 @@ func (t *Translator) basedOnTx(top *bolt.Bucket, code string, e *entry) (Forms, 
 	if e.plural && get(sub(top, n.plural), []byte(e.key)) != nil {
 		return formsOf(rec.Forms), rec.Forms != nil
 	}
-	return Forms{Other: rec.GetText()}, true
+	// Without a time the record holds only what the forms were based on.
+	return Forms{Other: rec.GetText()}, rec.GetSetUnix() != 0
 }
 
 // Orphans lists the keys gone from the code, sorted. Prune deletes exactly
