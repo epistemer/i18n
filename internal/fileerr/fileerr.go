@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 )
 
 // Size returns i18n.ErrFileSize for a file larger than limit bytes.
@@ -25,6 +26,7 @@ func ReadAll(r io.Reader, limit int64) ([]byte, error) {
 	if limit <= 0 {
 		limit = defaultLimit
 	}
+	limit = min(limit, math.MaxInt64-1)
 	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("i18n: read the translation file: %w", err)

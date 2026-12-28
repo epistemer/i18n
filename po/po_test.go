@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -461,6 +462,9 @@ func TestRead_Limit(t *testing.T) {
 	file := header(`"Language: sl\n"`)
 	if _, err := Read(strings.NewReader(file), int64(len(file))); err != nil {
 		t.Errorf("a file of exactly the limit: %v", err)
+	}
+	if _, err := Read(strings.NewReader(file), math.MaxInt64); err != nil {
+		t.Errorf("no limit at all: %v", err)
 	}
 	_, err := Read(strings.NewReader(file), int64(len(file)-1))
 	if !errors.Is(err, i18n.ErrFileSize) {

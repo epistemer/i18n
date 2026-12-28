@@ -163,8 +163,20 @@ func TestRoundTrip_EveryLanguage(t *testing.T) {
 		}
 		return f
 	}
-	for _, source := range []string{"en", "ar", "ru", "ja", "cy", "sl", "fr"} {
-		for _, target := range plural.Codes() {
+	// Languages with the same forms for the same numbers count once.
+	var languages []string
+	seen := map[string]bool{}
+	for _, code := range plural.Codes() {
+		if rule := fmt.Sprint(i18n.FormsOf(code)); !seen[rule] {
+			seen[rule] = true
+			languages = append(languages, code)
+		}
+	}
+	if len(languages) < 25 {
+		t.Errorf("only %d kinds of language", len(languages))
+	}
+	for _, source := range languages {
+		for _, target := range languages {
 			// A source form with the count in it is what the same form's translator sees.
 			f := i18n.Translations{Source: source, Locale: target, Units: []i18n.Unit{{Key: "k", Plural: true, Source: full(source, true), Text: full(target, true)}}}
 			got := read(t, write(t, f)).Units[0]
@@ -225,6 +237,90 @@ func TestRoundTrip_PluralDetails(t *testing.T) {
 	}
 }
 
+// "One book" leaves the count out, and a translator may want it.
+func TestRead_CountTyped(t *testing.T) {
+	f := i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{
+		{Key: "a", Plural: true, Source: i18n.Forms{One: "One book", Other: "%d books"}, Text: i18n.Forms{One: "X", Other: "%d Y"}},
+		{Key: "b", Plural: true, Source: i18n.Forms{One: "%[2]s bought one", Other: "%[2]s bought %[1]d"}, Text: i18n.Forms{One: "%[2]s: X", Other: "%[2]s: %[1]d"}},
+	}}
+	s := strings.NewReplacer(">X<", ">%d X<", ": X<", ": %d<").Replace(write(t, f))
+	s = strings.Replace(s, `disp="%d"/> Y`, `disp="%d"/> %d Y`, 1)
+	got := read(t, s)
+	if other := got.Units[0].Text.Other; other != "%d %d Y" { // refused: which argument is the second?
+		t.Errorf("the count and one more: %q", other)
+	}
+	if a, b := got.Units[0].Text.One, got.Units[1].Text.One; a != "%d X" || b != "%[2]s: %[1]d" {
+		t.Errorf("read %q and %q", a, b)
+	}
+}
+
+// Something like a verb where a placeholder is gone may be meant for it.
+func TestRead_NeedsWork(t *testing.T) {
+	unit := func(source, target string) i18n.Unit {
+		return read(t, file(`<unit id="u"><segment><source>`+source+`</source><target>`+target+`</target></segment></unit>`)).Units[0]
+	}
+	for _, tt := range []struct {
+		source, target string
+		want           bool
+	}{
+		{ph1 + " owes " + ph2, ph1 + " %x", true},
+		{ph1 + " owes " + ph2, ph1 + ph2 + " %x", false},
+		{ph1 + " owes " + ph2, ph1 + " 100% off", false},
+		{ph1 + " owes " + ph2, ph1, false},
+		{`<ph id="1" equiv="%"/><ph id="2" equiv="d"/>` + ph1, "a", true}, // a verb in two placeholders
+	} {
+		if u := unit(tt.source, tt.target); u.NeedsWork != tt.want {
+			t.Errorf("%s: %+v", tt.target, u)
+		}
+	}
+}
+
+// A placeholder that stands for an argument once more keeps it when it moves.
+func TestRead_ExtraPlaceholderMoves(t *testing.T) {
+	text := "%[2]s is owed by %[1]s (ask %s)"
+	s := write(t, i18n.Translations{Source: "en", Locale: "sl", Units: []i18n.Unit{{Key: "k", Source: i18n.Forms{Other: "%s owes %s"}, Text: i18n.Forms{Other: text}}}})
+	if got := read(t, s).Units[0].Text.Other; got != text {
+		t.Errorf("untouched: %q", got)
+	}
+	const extra = `<ph id="t1" equiv="%s" disp="%[2]s"/>`
+	moved := strings.Replace(strings.Replace(s, extra, "", 1), "<target>", "<target>"+extra+": ", 1)
+	got := read(t, moved).Units[0].Text.Other
+	if out := fmt.Sprintf(got, "Alice", "Bob"); out != "Bob: Bob is owed by Alice (ask )" {
+		t.Errorf("moved: %q prints %q", got, out)
+	}
+}
+
+// A large text takes time by its size, not by its square.
+func TestRead_LargeTexts(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes seconds")
+	}
+	var many strings.Builder
+	for i := range 30_000 {
+		fmt.Fprintf(&many, `<ph id="p%d" equiv="%%s"/>`, i)
+	}
+	const n = 500_000
+	for name, target := range map[string]string{
+		"percent signs": strings.Repeat("%", n), "verbs": strings.Repeat("%s", n/2), "other verbs": strings.Repeat("%d", n/2),
+		"brackets": strings.Repeat("%[", n/2), "unknown placeholders": strings.Repeat(`<ph id="x" equiv="%d"/>`, 100_000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			read(t, file(`<unit id="u"><segment><source>`+many.String()+`</source><target>`+target+`</target></segment></unit>`))
+			read(t, file(`<unit id="u"><segment><source>`+target+`</source><target>`+many.String()+`</target></segment></unit>`))
+		})
+	}
+	read(t, file(`<unit id="u"><segment><source><ph id="1" equiv="`+strings.Repeat("%[", n/2)+`"/></source></segment></unit>`))
+}
+
+func TestWrite_SourceWithoutOther(t *testing.T) {
+	f := i18n.Translations{Source: "RU", Locale: "de", Units: []i18n.Unit{{Key: "k", Plural: true, NeedsWork: true,
+		Source: i18n.Forms{One: "%d a", Few: "%d b", Many: "%d c"}, Previous: i18n.Forms{Other: "before"}, Text: i18n.Forms{One: "x", Other: "%d y"}}}}
+	got := read(t, write(t, f)).Units[0]
+	if want := (i18n.Forms{One: "%d a", Many: "%d c"}); got.Source != want || got.Previous.Many != "before" {
+		t.Errorf("read %+v", got)
+	}
+}
+
 // An id stands once in a text, as XLIFF demands.
 func TestWrite_IDs(t *testing.T) {
 	got := write(t, i18n.Translations{Source: "en", Locale: "sl", Units: []i18n.Unit{{Key: "k", Source: i18n.Forms{Other: "%s"}, Text: i18n.Forms{Other: "%[1]s %[1]s %[1]s"}}}})
@@ -261,9 +357,18 @@ func TestRead_Placeholders(t *testing.T) {
 		{"written as text", ph1 + " owes " + ph2, "%s: %d", "%s: %d"},
 		{"written as text the other way round", ph1 + " owes " + ph2, "%d: %s", "%[2]d: %[1]s"},
 		{"one of them written as text", ph1 + " owes " + ph2, ph2 + ": %s", "%[2]d: %[1]s"},
-		{"written as text beside the placeholder", ph1 + " owes " + ph2, ph1 + ph2 + ": %s", "%s%d: %%s"},
+		{"written as text beside the placeholder", ph1 + " owes " + ph2, ph1 + ph2 + ": %s", "%s%d: %s"}, // refused: there's no third argument
+		{"written with an index", ph1 + " owes " + ph2, ph1 + " %[2]d", "%s %[2]d"},
+		{"written with a width", ph1 + " owes " + ph2, "%02d: " + ph1, "%02[2]d: %[1]s"},
+		{"a width of the translator's", ph1 + " owes " + ph2, `<ph id="2" equiv="%5d"/>: ` + ph1, "%5[2]d: %[1]s"},
+		{"typed again after a move", ph1 + " owes " + ph2, ph2 + " %s " + ph1 + " %s", "%[2]d %[3]s %[1]s %[3]s"}, // refused
+		{"two alike, one with a width", ph1 + `<ph id="2" equiv="%s"/>`, "%5s, %s", "%5s, %s"},
+		{"the second of two alike", ph1 + `<ph id="2" equiv="%s"/>`, "%[2]s", "%[2]s"},
+		{"one more that shows no index", ph1, ph1 + `<ph id="9" equiv="%s" disp="%s"/>`, "%s%s"},                                              // refused
+		{"one more without the first argument", `<ph id="1" equiv="%[2]d"/>`, `<ph id="1" equiv="%[2]d"/><ph id="9" equiv="%d"/>`, "%[2]d%d"}, // refused
+		{"a word after a percent sign", ph2 + "% of", "100%er " + ph2, "100%%er %d"},
 		{"two alike written as text", ph1 + `<ph id="2" equiv="%s"/>`, "%s, %s", "%s, %s"},
-		{"another verb written as text", ph1 + " owes " + ph2, ph1 + " %x", "%[1]s %%x"},
+		{"another verb written as text", ph1 + " owes " + ph2, ph1 + " %x", "%[1]s %%x"}, // and it needs work: see below
 		{"a percent sign", ph2 + "% of " + ph1, ph2 + " % " + ph1, "%d %% %s"},
 		{"a percent sign without verbs", "50% off", "50% manj", "50% manj"},
 		{"indexes from the start", `<ph id="1" equiv="%[2]s"/> <ph id="2" equiv="%[1]d"/>`, `<ph id="1" equiv="%[2]s"/>`, "%[2]s"},
@@ -273,6 +378,8 @@ func TestRead_Placeholders(t *testing.T) {
 		{"two in one", `<ph id="1" equiv="%s%s"/>`, `<ph id="1" equiv="%s%s"/>`, "%s%s"},
 		{"an index and what follows it", ph1 + ph2 + ph3, `<ph id="2" equiv="%[2]d"/><ph id="3" equiv="%5.2f"/>`, "%[2]d%5.2f"},
 		{"a tool's own placeholder", `<ph id="1" equiv="[br]"/>` + ph2, ph2 + `<ph id="1" equiv="[br]"/>`, "%d[br]"},
+		{"a tool's own beside two alike", `<ph id="b" equiv="[b]"/>` + ph1 + ` paid <ph id="2" equiv="%s"/>`, `<ph id="b"/><ph id="2" equiv="%s"/> from ` + ph1, "[b]%[2]s from %[1]s"},
+		{"only a tool's own", `50% <ph id="b" equiv="[b]"/>`, `50% <ph id="b"/>`, "50% [b]"},
 	} {
 		f := read(t, file(`<unit id="u" name="k"><segment><source>`+tt.source+`</source><target>`+tt.target+`</target></segment></unit>`))
 		if got := f.Units[0].Text.Other; got != tt.want {
@@ -301,6 +408,9 @@ func TestRead_OtherToolsFiles(t *testing.T) {
 <unit id="u7" name="empty"><segment state="initial"><source>a</source><target></target></segment></unit>
 <unit id="u8" name="cdata"><segment><source>a</source><target><![CDATA[<b> & 50%]]></target></segment></unit>
 <unit id="u9" name="nothing"/>
+<unit id="u11" name="a copied space"><segment><source>a</source></segment><ignorable><source> </source><target> </target></ignorable></unit>
+<unit id="u12" name="far apart"><segment><source>1</source><target order="9223372036854775807">a</target></segment><segment><source>2</source><target order="-9223372036854775808">b</target></segment></unit>
+<group id="g2" type="i18n:plural"><unit id="u13" type="i18n:other"><segment><source>a</source><target>b</target></segment></unit></group>
 <unit id="u10" name="only the space"><segment><source>a</source></segment><ignorable><source> </source></ignorable></unit>
 `))
 	other := func(s string) i18n.Forms { return i18n.Forms{Other: s} }
@@ -315,6 +425,9 @@ func TestRead_OtherToolsFiles(t *testing.T) {
 		{Key: "empty", Source: other("a")},
 		{Key: "cdata", Source: other("a"), Text: other("<b> & 50%")},
 		{Key: "nothing"},
+		{Key: "a copied space", Source: other("a ")},
+		{Key: "far apart", Source: other("12"), Text: other("ba")},
+		{Key: "g2", Plural: true, Source: other("a"), Text: other("b")},
 		{Key: "only the space", Source: other("a ")},
 	}}
 	if len(f.Units) != len(want.Units) || f.Exported != want.Exported {
@@ -491,12 +604,16 @@ func FuzzTranslation(f *testing.F) {
 				}
 			}
 		}
-		for _, p := range verbs.Split(source) {
-			if p.Args != nil && slices.ContainsFunc(verbs.Split(target), func(x verbs.Part) bool {
-				return x.Args == nil && strings.Contains(strings.ReplaceAll(x.Text, "%%", "%"), p.Text)
-			}) {
-				return // shows the verb itself to people, which Read takes for a mistake
+		uses := verbs.Parse(source).Uses
+		for arg, verbs := range verbs.Parse(target).Uses {
+			for verb := range verbs {
+				if !uses[arg][verb] {
+					return // doesn't fit
+				}
 			}
+		}
+		if showsVerb(source, target) {
+			return // Read takes it for a mistake
 		}
 		tr := i18n.Translations{Source: "en", Locale: "sl", Units: []i18n.Unit{{Key: "k", Source: i18n.Forms{Other: source}, Text: i18n.Forms{Other: target}}}}
 		if got := read(t, write(t, tr)).Units[0]; got != tr.Units[0] {
@@ -514,5 +631,25 @@ func oddPercent(s string) bool {
 			return strings.ContainsFunc(p.Text, func(r rune) bool { return r < ' ' || r > 0xfffd && r < 0x10000 })
 		}
 		return strings.Contains(strings.ReplaceAll(p.Text, "%%", ""), "%")
+	})
+}
+
+// showsVerb reports whether people would see a verb in the target, written as
+// "%%d".
+func showsVerb(source, target string) bool {
+	var known []string
+	for _, p := range verbs.Split(source) {
+		known = append(known, p.Text)
+	}
+	return slices.ContainsFunc(verbs.Split(target), func(x verbs.Part) bool {
+		s := strings.ReplaceAll(x.Text, "%%", "%")
+		for i := range len(s) {
+			if x.Args == nil && s[i] == '%' {
+				if p, ok := directive(s[i:]); ok && (verbs.Parse(p.Text).IsFormat() || slices.Contains(known, p.Text)) {
+					return true
+				}
+			}
+		}
+		return false
 	})
 }

@@ -4,6 +4,26 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-28: the review of M7.3, by Gemini
+
+Nothing here was released. Five faults were real and are mended:
+
+- **A verb typed as text** passed the check and was shown to people in two
+  cases: `%d` in the place of "One book", and a mistyped one where another
+  placeholder had moved. *How it got in:* `Read` made a percent sign of all it
+  didn't know, and `Set` takes a percent sign. *Why nothing caught it:* two tests
+  asserted it, with "and the import refuses it" in mind, and none imported it.
+- **An argument in another's place:** a placeholder that repeats an argument
+  didn't say which, and a tool's own placeholder in the source made `Read`
+  forget what the others stand for. *Why nothing caught it:* the tests moved the
+  source's own placeholders only.
+- **Time by the square of the size,** for very many placeholders with as many
+  percent signs. The same gap in the tests as for PO, and now a test like it.
+- **Later points taken along:** a group known by its id, segments that are far
+  apart in `order`, a copied space in an untranslated unit, a width or precision
+  that the translator changed, and the note of a text from before its key had
+  forms, for a source language without `other`.
+
 ## 2026-12-28: the reviews of M7.1 and M7.2, by Gemini
 
 Nothing here was released. Nine faults were real and are mended:
@@ -41,8 +61,7 @@ Nothing here was released. Nine faults were real and are mended:
   the main source form in place of its own, the import doesn't compare that form.
 - **M7 is complete.** What it leaves out (XLIFF 1.2, 2.2's plural module, CSV,
   JSON) is in the roadmap's Later list.
-- **Next:** a review by the other model family, then the three releases in
-  order: v0.8.0, v0.9.0, v0.10.0.
+- **Next:** the three releases in order: v0.8.0, v0.9.0, v0.10.0.
 - **Waiting on you:** nothing.
 
 ## 2026-12-27: export, import and PO files (M7.2, v0.9.0)

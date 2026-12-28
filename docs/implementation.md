@@ -312,7 +312,8 @@ scale.
 - **`xliff.Read`** finds what a placeholder stands for by its `id` in the
   source. `translation` keeps the text as the translator left it when `fmt`
   would give each directive those arguments, and writes them all with explicit
-  indexes when it wouldn't.
+  indexes when it wouldn't. A directive whose argument nobody can tell gets the
+  one after the last, which `Set` refuses.
 - **Locale operations** canonicalize the code first, then act as §2.1
   describes. `Locales` walks `locales`, which bbolt keeps in byte order.
 

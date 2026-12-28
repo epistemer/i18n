@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/epistemer/i18n"
+	"github.com/epistemer/i18n/internal/langtag"
 	"github.com/epistemer/i18n/internal/plural"
 	"github.com/epistemer/i18n/internal/verbs"
 )
@@ -49,7 +50,18 @@ func sourceText(x plural.Use, source *plural.Rules, f i18n.Forms) string {
 	if _, ok := source.Use(x.Form); ok && text != "" && (x.Single || verbs.Parse(text).Uses[0] != nil) {
 		return text
 	}
-	return f.Get(mainForm(source))
+	if text = f.Get(mainForm(source)); text == "" {
+		text = f.Other // what a text was before its key had forms
+	}
+	return text
+}
+
+// rules also takes a code that isn't written as Export writes it.
+func rules(code string) *plural.Rules {
+	if canon, ok := langtag.Canonical(code); ok {
+		code = canon
+	}
+	return plural.For(code)
 }
 
 func mainForm(r *plural.Rules) i18n.Form { return forms[r.Uses[len(r.Uses)-1].Form] }
@@ -92,7 +104,7 @@ func Write(w io.Writer, f i18n.Translations) error {
 	if !f.Exported.IsZero() {
 		b.notes("    ", note{categoryExported, f.Exported.UTC().Format(time.RFC3339)})
 	}
-	source, target := plural.For(f.Source), plural.For(f.Locale)
+	source, target := rules(f.Source), rules(f.Locale)
 	for i, u := range f.Units {
 		id := "u" + strconv.Itoa(i+1)
 		var notes []note
@@ -229,7 +241,7 @@ func (b *writer) source(s segment) []code {
 		}
 		c := code{id: strconv.Itoa(len(codes) + 1), what: key(p)}
 		codes = append(codes, c)
-		b.placeholder(c.id, p.Text)
+		b.placeholder(c.id, p.Text, p.Text)
 	}
 	return codes
 }
@@ -250,19 +262,20 @@ func (b *writer) target(s segment, codes []code) {
 		i := slices.IndexFunc(codes, func(c code) bool { return !c.used && c.what == key(p) })
 		if i < 0 { // one the source doesn't have, or has less often
 			extra++
-			b.placeholder("t"+strconv.Itoa(extra), p.Text)
+			// No placeholder of the source says which argument it stands for.
+			b.placeholder("t"+strconv.Itoa(extra), p.Text, p.Indexed())
 			continue
 		}
 		codes[i].used = true
-		b.placeholder(codes[i].id, p.Text)
+		b.placeholder(codes[i].id, p.Text, p.Text)
 	}
 }
 
-func (b *writer) placeholder(id, text string) {
+func (b *writer) placeholder(id, text, shown string) {
 	b.raw("<ph")
 	b.attr("id", id)
 	b.attr("equiv", text)
-	b.attr("disp", text)
+	b.attr("disp", shown)
 	b.raw("/>")
 }
 

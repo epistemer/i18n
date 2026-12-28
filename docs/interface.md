@@ -1023,9 +1023,14 @@ Version 2.0's core, which every 2.x tool reads:
   break them. When a translator changes their order or leaves one out, `Read`
   writes the explicit indexes (`%[2]d`) that `fmt` needs. A `%%` is shown as
   the `%` it prints and read back as `%%`; a `%` in a text without verbs stays
-  as it is. A verb of the
-  source that was typed as text, with its placeholder gone, is read as that
-  placeholder.
+  as it is.
+- A verb that was typed as text, where its placeholder is gone, is read as that
+  placeholder. A typed one more than the source has gets no argument of
+  another's, so the import refuses it. Where a placeholder is gone and something
+  like another verb was typed (`%x`), the unit needs work. In a plural unit, `%d`
+  is the count, also when the source leaves it out ("One book").
+- A translation may print an argument more often than the source does. That
+  placeholder shows its index (`disp="%[2]s"`), so it can be moved too.
 - A stale unit has a note with the source text it was made from.
 - `state="initial"` with a translation means it needs work, as `fuzzy` does. A
   segment with no `state` and a translation counts as finished, because some
