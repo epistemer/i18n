@@ -235,7 +235,10 @@ func parse(s string) (condition, error) {
 			}
 			rel := relation{not: m[3] == "!="}
 			if m[2] != "" {
-				rel.mod, _ = strconv.Atoi(m[2])
+				var err error
+				if rel.mod, err = strconv.Atoi(m[2]); err != nil || rel.mod == 0 || rel.mod > scanned {
+					return nil, fmt.Errorf("can't read the divisor in %q", r)
+				}
 			}
 			for _, x := range strings.Split(m[4], ",") {
 				lo, hi, ranged := strings.Cut(x, "..")

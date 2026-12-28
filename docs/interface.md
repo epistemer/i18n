@@ -294,7 +294,8 @@ func (c *Counted) With(n int, args ...any) Ter
   `"%[2]s bought one book"`.
 - **Checked by `Load`,** with the registry's other problems (§9): a form that
   the source language needs and isn't given, a form it doesn't use, and forms
-  whose verbs disagree. All of them are listed at once.
+  whose verbs disagree. A count is shown with `%d`, `%v`, or as hexadecimal,
+  octal or binary, and never used as a width. All problems are listed at once.
 - `n` is a whole number. A negative one uses the form of its absolute value.
   Counts with decimals aren't covered.
 - The rules come from CLDR, generated into the package, so the core gains no
