@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.10.0 (unreleased)
+## v0.10.0 (2026-12-28)
 
 - **XLIFF files** (interface §8.8, amendment I4): the new package `xliff` writes
   and reads XLIFF 2.0, the format translation agencies and their tools exchange,

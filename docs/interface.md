@@ -1026,9 +1026,11 @@ Version 2.0's core, which every 2.x tool reads:
   as it is.
 - A verb that was typed as text, where its placeholder is gone, is read as that
   placeholder. A typed one more than the source has gets no argument of
-  another's, so the import refuses it. Where a placeholder is gone and something
-  like another verb was typed (`%x`), the unit needs work. In a plural unit, `%d`
-  is the count, also when the source leaves it out ("One book").
+  another's, so the import refuses it. The unit needs work where a placeholder is
+  gone and what was typed may be meant for it and isn't clear (`%x`, or `%s` and
+  `%[1]s` for the same argument), and wherever something with an index was typed
+  that's no verb of the source (`%[2].2f`). In a plural unit, `%d` is the count,
+  also when the source leaves it out ("One book").
 - A translation may print an argument more often than the source does. That
   placeholder shows its index (`disp="%[2]s"`), so it can be moved too.
 - A stale unit has a note with the source text it was made from.

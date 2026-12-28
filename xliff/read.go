@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/epistemer/i18n"
@@ -345,12 +346,19 @@ func (p *reader) unit(counted bool) (unitText, error) {
 			target = append(target, s.target...)
 		}
 	}
-	format := counted || slices.ContainsFunc(source, func(x piece) bool { return x.isCode && verbs.Parse(x.text).HasArgs() })
+	format := counted || slices.ContainsFunc(source, func(x piece) bool { return x.isCode && verbs.Parse(x.text).IsFormat() })
 	out.source = join(source, format)
 	if !format {
+		texts := map[string]string{}
+		for _, x := range source {
+			if x.isCode {
+				texts[x.id] = x.text
+			}
+		}
 		for i, x := range target { // a tool may keep only the id of its own placeholder
-			if j := slices.IndexFunc(source, func(y piece) bool { return y.isCode && y.id == x.id }); x.isCode && x.text == "" && j >= 0 {
-				target[i].text = source[j].text
+			if x.isCode && x.text == "" {
+				target[i].text = texts[x.id]
+				delete(texts, x.id) // an id stands in a target once, so a small file can't make a huge text
 			}
 		}
 		out.target = join(target, false)
@@ -409,11 +417,12 @@ func join(pieces []piece, format bool) string {
 // gets the argument it stands for in the source, whatever its place: when fmt
 // would read the text otherwise, because placeholders moved or one is gone, the
 // verbs get explicit indexes. It gives false when a person has to look: what
-// the placeholders stand for isn't clear, or one is gone where something like a
-// verb was typed.
+// the placeholders stand for isn't clear, one stands twice without its text, or
+// what was typed isn't clear.
 func translation(source, target []piece, counted bool) (string, bool) {
 	codes, sure := placeholders(source)
-	target, typo := codes.typed(target, counted)
+	target, certain := codes.typed(target, counted)
+	sure = sure && certain
 
 	var parts []verbs.Part // of the whole target
 	for _, x := range target {
@@ -421,7 +430,8 @@ func translation(source, target []piece, counted bool) (string, bool) {
 			parts = append(parts, verbs.Part{Text: strings.ReplaceAll(x.text, "%", "%%")})
 			continue
 		}
-		parts = append(parts, codes.meaning(x, counted)...)
+		meant, certain := codes.meaning(x, counted)
+		parts, sure = append(parts, meant...), sure && certain
 	}
 	var plain, indexed strings.Builder
 	var want [][]int
@@ -435,9 +445,9 @@ func translation(source, target []piece, counted bool) (string, bool) {
 		want = append(want, p.Args)
 	}
 	if len(want) == 0 || means(plain.String(), want, codes.args) {
-		return plain.String(), sure && !typo
+		return plain.String(), sure
 	}
-	return indexed.String(), sure && !typo
+	return indexed.String(), sure
 }
 
 // means reports whether fmt gives the directives of text the arguments in want,
@@ -476,13 +486,14 @@ type codes struct {
 	verbs map[string]bool         // their letters
 	args  map[int]bool            // all the arguments
 	next  int                     // the argument after the last
+	given map[string]bool         // the ids that a placeholder without its text was read by
 }
 
 // placeholders reads the placeholders of a source text. One that isn't a verb
 // is a tool's own. It gives false when the verbs in the placeholders aren't
 // those of the whole text.
 func placeholders(source []piece) (*codes, bool) {
-	c := &codes{parts: map[string][]verbs.Part{}, verbs: map[string]bool{}, args: map[int]bool{}}
+	c := &codes{parts: map[string][]verbs.Part{}, verbs: map[string]bool{}, args: map[int]bool{}, given: map[string]bool{}}
 	whole := slices.DeleteFunc(verbs.Split(join(source, true)), func(p verbs.Part) bool { return p.Args == nil })
 	for _, x := range source {
 		if !x.isCode {
@@ -506,6 +517,9 @@ func placeholders(source []piece) (*codes, bool) {
 		c.order = append(c.order, x.id)
 		c.parts[x.id] = parts
 	}
+	if len(whole) > 0 { // one verb in two placeholders
+		return &codes{}, false
+	}
 	return c, true
 }
 
@@ -520,22 +534,31 @@ func letter(p verbs.Part) string {
 
 // typed finds the verbs that someone typed in a target as text, and makes them
 // placeholders: left as text, they'd be shown to people. One that the target
-// lacks is known by its text, or else by its verb. "100%er" stays text, because
-// the source has no %e. typo says that the target lacks a placeholder and that
-// something in it may be meant for one.
-func (c *codes) typed(target []piece, counted bool) (out []piece, typo bool) {
-	missing := map[string][]string{} // by the text of a placeholder, and by its verb: ids
+// lacks is known by its text, or by the argument it names, or else by its verb.
+// "100%er" stays text, because the source has no %e.
+//
+// It gives false when a person has to look: something was typed with an index and
+// is no verb of the source, or the target lacks a placeholder and has a verb that may be meant
+// for it.
+func (c *codes) typed(target []piece, counted bool) (out []piece, certain bool) {
+	missing := map[string][]string{} // by the text of a placeholder, by its arguments and by its verb: ids
 	has := map[string]bool{}
+	lacksCount := counted && !c.args[0] // "One book" leaves it out, and a translation may not
 	for _, x := range target {
-		if x.isCode {
-			has[x.id] = true
+		if !x.isCode {
+			continue
+		}
+		has[x.id] = true
+		if _, known := c.parts[x.id]; !known && strings.HasSuffix(x.text, "d") {
+			lacksCount = false
 		}
 	}
 	count := 0
 	for _, id := range c.order {
 		if parts := c.parts[id]; !has[id] && len(parts) == 1 && parts[0].Args != nil {
-			missing[parts[0].Text] = append(missing[parts[0].Text], id)
-			missing[letter(parts[0])] = append(missing[letter(parts[0])], id)
+			for _, name := range []string{parts[0].Text, arguments(parts[0]), letter(parts[0])} {
+				missing[name] = append(missing[name], id)
+			}
 			count++
 		}
 	}
@@ -551,6 +574,7 @@ func (c *codes) typed(target []piece, counted bool) (out []piece, typo bool) {
 		}
 		return "", false
 	}
+	broken, unclear := false, false
 	for _, x := range target {
 		if x.isCode {
 			out = append(out, x)
@@ -561,8 +585,11 @@ func (c *codes) typed(target []piece, counted bool) (out []piece, typo bool) {
 			if x.text[i] != '%' {
 				continue
 			}
+			before, _ := utf8.DecodeLastRuneInString(x.text[:i])
+			percent := unicode.IsDigit(before) // "100%er", unless it's one of the source's verbs
 			p, ok := directive(x.text[i:])
 			if !ok {
+				broken = broken || !percent && indexed(x.text[i:])
 				continue
 			}
 			code := piece{text: p.Text, isCode: true}
@@ -570,13 +597,23 @@ func (c *codes) typed(target []piece, counted bool) (out []piece, typo bool) {
 				if !verbs.Parse(p.Text).IsFormat() { // "50% off"
 					continue
 				}
-				if !c.verbs[letter(p)] && !(counted && letter(p) == "d") {
-					typo = true
+				isCount := counted && letter(p) == "d"
+				if !c.verbs[letter(p)] && !isCount {
+					broken = broken || !percent && indexed(x.text[i:])
+					unclear = unclear || !percent
 					continue
 				}
-				if !explicit(p) {
-					code.id, _ = take(letter(p))
+				switch {
+				case explicit(p):
+					// The index says which it is, and the placeholder isn't missing any more.
+					_, ok = take(arguments(p))
+				default:
+					code.id, ok = take(letter(p))
 				}
+				if !ok && isCount && lacksCount {
+					ok, lacksCount = true, false
+				}
+				unclear = unclear || !ok
 			}
 			out = append(out, piece{text: x.text[start:i]}, code)
 			i += len(p.Text) - 1
@@ -584,7 +621,19 @@ func (c *codes) typed(target []piece, counted bool) (out []piece, typo bool) {
 		}
 		out = append(out, piece{text: x.text[start:]})
 	}
-	return out, typo && count > 0
+	return out, !broken && !(unclear && (count > 0 || lacksCount))
+}
+
+// arguments names the arguments of a directive.
+func arguments(p verbs.Part) string { return fmt.Sprint(p.Args) }
+
+// indexed reports whether s, which begins with a percent sign, has an index
+// after it: nobody writes "%[2]" for people, also where fmt can't read it, as in
+// "%[2].2f".
+func indexed(s string) bool {
+	const longest = 10 // "[1000000]" is the largest that fmt reads
+	s, ok := strings.CutPrefix(strings.TrimLeft(s[1:], "+-# 0123456789.*"), "[")
+	return ok && strings.IndexByte(s[:min(len(s), longest)], ']') > 0
 }
 
 // directive reads the one that s, which begins with a percent sign, may begin
@@ -599,13 +648,20 @@ func directive(s string) (verbs.Part, bool) {
 	return parts[0], parts[0].Args != nil
 }
 
-// meaning reads a placeholder of the target.
-func (c *codes) meaning(x piece, counted bool) []verbs.Part {
+// meaning reads a placeholder of the target. It gives false for one that stands
+// there again with nothing but its id, which it does in no valid file: taken for
+// the text of the source each time, a small file would make a huge text.
+func (c *codes) meaning(x piece, counted bool) ([]verbs.Part, bool) {
 	inSource, known := c.parts[x.id]
 	parts := verbs.Split(x.text)
 	if known && !sameShape(parts, inSource) { // a tool that keeps only the ids
-		return inSource
+		if c.given[x.id] {
+			return nil, false
+		}
+		c.given[x.id] = true
+		return inSource, true
 	}
+	shown := verbs.Split(x.disp)
 	for i := range parts {
 		p := &parts[i]
 		switch {
@@ -619,7 +675,7 @@ func (c *codes) meaning(x piece, counted bool) []verbs.Part {
 		}
 		// One that the source hasn't, or has less often. Write says which
 		// argument it stands for in what it shows.
-		if shown := verbs.Split(x.disp); len(shown) == len(parts) && len(shown[i].Args) == len(p.Args) && explicit(shown[i]) {
+		if len(shown) == len(parts) && len(shown[i].Args) == len(p.Args) && explicit(shown[i]) {
 			p.Args = shown[i].Args
 			continue
 		}
@@ -633,7 +689,7 @@ func (c *codes) meaning(x piece, counted bool) []verbs.Part {
 			p.Args[k] = c.next + k
 		}
 	}
-	return parts
+	return parts, true
 }
 
 func sameShape(a, b []verbs.Part) bool {

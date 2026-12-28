@@ -4,6 +4,29 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-28: the second look at the mends, by Gemini
+
+Nothing here was released. M7.1 and M7.2 were clean. In M7.3 six faults were real
+and are mended:
+
+- **Typed verbs, four times over:** `%[1]s` and `%s` typed for two arguments
+  printed the first one twice; `%[2].2f`, which `fmt` can't read, and a mistyped
+  count beside "One book" were shown to people; and a verb split over two
+  placeholders at the end of a text put arguments in another's place. *How it got
+  in:* the last mend took each case that was found, and had no rule for the rest.
+  The rule now: what's typed is a placeholder, or plain text that can't be meant
+  for one, or a person has to look. *Why nothing caught it:* the tests held the
+  cases somebody had thought of, and the fuzz test starts from files that `Write`
+  made, which have no typing in them. `TestRead_TypedVerbs` now types and moves at
+  random, 40,000 times, and compares what is printed with what was put where. It
+  found one more.
+- **Time, and memory, by the square of the size:** looking for the text of a
+  placeholder that has only its id, and a placeholder of very many verbs. One that
+  repeats its id could also make a huge text of a small file: each id now counts
+  once. *Why nothing caught it:* the test with large texts had none of this shape.
+- **Later points taken along:** "100%er" and "50%off" beside a placeholder that's
+  left out stay as they are, and a tool's own "50% off" makes no format of a text.
+
 ## 2026-12-28: the review of M7.3, by Gemini
 
 Nothing here was released. Five faults were real and are mended:

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -268,10 +269,103 @@ func TestRead_NeedsWork(t *testing.T) {
 		{ph1 + " owes " + ph2, ph1 + " 100% off", false},
 		{ph1 + " owes " + ph2, ph1, false},
 		{`<ph id="1" equiv="%"/><ph id="2" equiv="d"/>` + ph1, "a", true}, // a verb in two placeholders
+		{ph2 + ` of <ph id="3" equiv="%"/><ph id="4" equiv="d"/>`, `<ph id="3" equiv="%"/><ph id="4" equiv="d"/> of ` + ph2, true},
+		{ph1 + " paid " + ph3, ph1 + " %[2].2f", true}, // the index stands before the precision
+		{ph1 + " paid " + ph3, ph1 + ph3 + " %[0]d", true},
+		{ph1 + " paid " + ph3, ph1 + ph3 + " 100%[1]", false},
+		{ph1 + " owes " + `<ph id="2" equiv="%s"/>`, "%s %[1]s", true}, // is the first one meant twice?
+		{ph1 + " owes " + ph2, ph1 + " 100%er", false},
+		{ph1 + " owes " + ph2, `<ph id="1"/><ph id="1"/>`, true},
+		{`<ph id="1" equiv="50% off"/>`, `<ph id="1" equiv="50% off"/> 20%x`, false}, // no verb: the text doesn't go through fmt
 	} {
 		if u := unit(tt.source, tt.target); u.NeedsWork != tt.want {
 			t.Errorf("%s: %+v", tt.target, u)
 		}
+	}
+}
+
+// A form for one number may leave the count out, so its source doesn't say that a
+// verb was meant for it.
+func TestRead_CountMistyped(t *testing.T) {
+	for typed, want := range map[string]bool{"%s Buch": true, "%v Buch": true, "%[1]02d Buch": true, "%d Buch": false, "%[1]d Buch": false, "Ein Buch (50%off)": false} {
+		s := write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{
+			{Key: "a", Plural: true, Source: i18n.Forms{One: "One book", Other: "%d books"}, Text: i18n.Forms{One: "X", Other: "%d Y"}}}})
+		if u := read(t, strings.Replace(s, ">X<", ">"+typed+"<", 1)).Units[0]; u.NeedsWork != want {
+			t.Errorf("%q: %+v", typed, u)
+		}
+	}
+}
+
+// Whatever a translator types and moves: a text that fits and needs no work
+// prints each argument where it was put, and shows nobody a verb.
+func TestRead_TypedVerbs(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	args := []any{"Alice", "Bob", 7}
+	of := []string{"%s", "%s", "%d"}
+	type put struct{ text, prints string } // prints is "?" for any argument, and "" for none
+	const bad = "bad"
+	puts := []put{{`<ph id="1" equiv="%s"/>`, "Alice"}, {`<ph id="2" equiv="%s"/>`, "Bob"}, {`<ph id="3" equiv="%d"/>`, "7"},
+		{`<ph id="1"/>`, "Alice"}, {`<ph id="2"/>`, "Bob"}, {"%s", "?"}, {"%d", "?"}, {"%[1]s", "Alice"}, {"%[2]s", "Bob"}, {"%[3]d", "7"},
+		{"%5s", "?"}, {"%[2].2f", bad}, {"%[0]d", bad}, {"%[3]02d", bad}, {"%x", bad}, {"%[x]d", bad}, {"word", ""}, {"100%", ""}}
+	accepted := 0
+	for range 40_000 {
+		n := 1 + r.IntN(3)
+		var source, target []string
+		var want []put
+		for i := range n {
+			source = append(source, fmt.Sprintf(`<ph id="%d" equiv="%s"/>`, i+1, of[i]))
+		}
+		for range 1 + r.IntN(4) {
+			x := puts[r.IntN(len(puts))]
+			if x.text == `<ph id="2"/>` && n == 1 { // no such placeholder
+				continue
+			}
+			target, want = append(target, x.text), append(want, x)
+		}
+		if len(target) == 0 {
+			continue
+		}
+		u := read(t, file(`<unit id="u"><segment><source>`+strings.Join(source, "|")+`</source><target>`+strings.Join(target, "|")+`</target></segment></unit>`)).Units[0]
+		sig, fits := verbs.Parse(u.Text.Other), true
+		for arg, letters := range sig.Uses {
+			for letter := range letters {
+				fits = fits && arg < n && string(letter) == of[arg][1:]
+			}
+		}
+		if u.NeedsWork || sig.Broken || !fits || !sig.Reordered && sig.HasArgs() && len(sig.Uses) < n {
+			continue
+		}
+		accepted++
+		out := u.Text.Other
+		if sig.HasArgs() {
+			out = fmt.Sprintf(out, args[:n]...)
+		} else {
+			out = strings.ReplaceAll(out, "%%", "%")
+		}
+		printed, typed, mistake := map[string]int{}, []string{}, false
+		for i, got := range strings.Split(out, "|") {
+			got = strings.TrimSpace(got)
+			switch want[i].prints {
+			case "":
+				continue
+			case bad:
+				mistake = true
+				continue
+			case "?":
+				typed = append(typed, got)
+			default:
+				if got != want[i].prints {
+					t.Fatalf("%q for %q prints %q", target, source, out)
+				}
+			}
+			printed[got]++
+		}
+		if len(printed) < n && (mistake || slices.ContainsFunc(typed, func(got string) bool { return printed[got] > 1 })) {
+			t.Fatalf("%q for %q prints %q, and needs no work", target, source, out)
+		}
+	}
+	if accepted < 5_000 {
+		t.Errorf("only %d targets were taken", accepted)
 	}
 }
 
@@ -310,6 +404,21 @@ func TestRead_LargeTexts(t *testing.T) {
 		})
 	}
 	read(t, file(`<unit id="u"><segment><source><ph id="1" equiv="`+strings.Repeat("%[", n/2)+`"/></source></segment></unit>`))
+
+	long, ids := strings.Repeat("%d", n), strings.Repeat(`<ph id="a"/>`, n)
+	for name, unit := range map[string][2]string{
+		"one placeholder of many verbs":   {ph1, `<ph id="x" disp="` + long + `"/>`},
+		"placeholders without verbs":      {strings.Repeat(`<ph id="a" equiv="x"/>`, n/2), strings.Repeat(`<ph id="b"/>`, n/2)},
+		"one that stands for a long text": {`<ph id="a" equiv="` + long + `"/>`, ids},
+		"one that stands for a long word": {`<ph id="a" equiv="` + strings.Repeat("x", n) + `"/>`, ids},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := read(t, file(`<unit id="u"><segment><source>`+unit[0]+`</source><target>`+unit[1]+`</target></segment></unit>`)).Units[0]
+			if len(u.Text.Other) > 10*n {
+				t.Errorf("a text of %d bytes", len(u.Text.Other))
+			}
+		})
+	}
 }
 
 func TestWrite_SourceWithoutOther(t *testing.T) {
@@ -645,6 +754,9 @@ func showsVerb(source, target string) bool {
 		s := strings.ReplaceAll(x.Text, "%%", "%")
 		for i := range len(s) {
 			if x.Args == nil && s[i] == '%' {
+				if indexed(s[i:]) {
+					return true
+				}
 				if p, ok := directive(s[i:]); ok && (verbs.Parse(p.Text).IsFormat() || slices.Contains(known, p.Text)) {
 					return true
 				}
