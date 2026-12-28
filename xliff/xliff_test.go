@@ -275,6 +275,7 @@ func TestRead_NeedsWork(t *testing.T) {
 		{ph1 + " paid " + ph3, ph1 + ph3 + " 100%[1]", false},
 		{ph1 + " owes " + `<ph id="2" equiv="%s"/>`, "%s %[1]s", true}, // is the first one meant twice?
 		{ph1 + " owes " + ph2, ph1 + " 100%er", false},
+		{ph1 + `<ph id="2" equiv="%s"/>`, "%[1]s: %s", false},
 		{ph1 + " owes " + ph2, `<ph id="1"/><ph id="1"/>`, true},
 		{`<ph id="1" equiv="50% off"/>`, `<ph id="1" equiv="50% off"/> 20%x`, false}, // no verb: the text doesn't go through fmt
 	} {
@@ -287,12 +288,25 @@ func TestRead_NeedsWork(t *testing.T) {
 // A form for one number may leave the count out, so its source doesn't say that a
 // verb was meant for it.
 func TestRead_CountMistyped(t *testing.T) {
-	for typed, want := range map[string]bool{"%s Buch": true, "%v Buch": true, "%[1]02d Buch": true, "%d Buch": false, "%[1]d Buch": false, "Ein Buch (50%off)": false} {
+	for typed, want := range map[string]bool{"%s Buch": true, "%v Buch": true, "%[1]02d Buch": true, "%d Buch": false, "%[1]d Buch": false, "Ein Buch (50%off)": false, "%d Buch %x": false,
+		`<ph id="t1" equiv="%d"/> Buch %x`: false} {
 		s := write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{
 			{Key: "a", Plural: true, Source: i18n.Forms{One: "One book", Other: "%d books"}, Text: i18n.Forms{One: "X", Other: "%d Y"}}}})
 		if u := read(t, strings.Replace(s, ">X<", ">"+typed+"<", 1)).Units[0]; u.NeedsWork != want {
 			t.Errorf("%q: %+v", typed, u)
 		}
+	}
+	s := write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{{Key: "a", Plural: true,
+		Source: i18n.Forms{One: "%[2]s: %[1]d", Other: "%[2]s: %[1]d"}, Text: i18n.Forms{One: "%[1]d X", Other: "%[2]s: %[1]d"}}}})
+	for typed, want := range map[string]bool{"%d": true, "%s": false} {
+		if u := read(t, strings.Replace(s, " X<", " "+typed+"<", 1)).Units[0]; u.NeedsWork != want {
+			t.Errorf("%q beside the count: %+v", typed, u)
+		}
+	}
+	s = write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{{Key: "a", Plural: true,
+		Source: i18n.Forms{One: "%d book", Other: "%d books"}, Text: i18n.Forms{One: "%d X", Other: "%d Y"}}}})
+	if u := read(t, strings.Replace(s, " X<", " %x<", 1)).Units[0]; u.NeedsWork {
+		t.Errorf("a percent sign beside the count: %+v", u)
 	}
 }
 
@@ -488,6 +502,8 @@ func TestRead_Placeholders(t *testing.T) {
 		{"an index and what follows it", ph1 + ph2 + ph3, `<ph id="2" equiv="%[2]d"/><ph id="3" equiv="%5.2f"/>`, "%[2]d%5.2f"},
 		{"a tool's own placeholder", `<ph id="1" equiv="[br]"/>` + ph2, ph2 + `<ph id="1" equiv="[br]"/>`, "%d[br]"},
 		{"a tool's own beside two alike", `<ph id="b" equiv="[b]"/>` + ph1 + ` paid <ph id="2" equiv="%s"/>`, `<ph id="b"/><ph id="2" equiv="%s"/> from ` + ph1, "[b]%[2]s from %[1]s"},
+		{"a tool's own percent sign", `<ph id="1" equiv="50% off"/>`, `<ph id="1" equiv="50% off"/>, 20%x`, "50% off, 20%x"},
+		{"one with an index, and the other", ph1 + `<ph id="2" equiv="%s"/>`, "%[1]s: %s", "%[1]s: %s"},
 		{"only a tool's own", `50% <ph id="b" equiv="[b]"/>`, `50% <ph id="b"/>`, "50% [b]"},
 	} {
 		f := read(t, file(`<unit id="u" name="k"><segment><source>`+tt.source+`</source><target>`+tt.target+`</target></segment></unit>`))
