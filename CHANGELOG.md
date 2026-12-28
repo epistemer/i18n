@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## v0.9.0 (2026-12-28)
 
 - **Translations as files** (interface §8.6, amendment I4).
@@ -20,10 +19,7 @@
   `ErrFileLocale` and `ErrFilePlurals`. `FileError` makes the second for a
   package that reads another format.
 
-## v0.8.0 (unreleased)
-=======
 ## v0.8.0 (2026-12-28)
->>>>>>> claude/m7-plurals
 
 - **Texts that depend on a count** (interface §3.5 and §5.4, amendment I4).
   `i18n.Plural("cart.books", i18n.Forms{One: "%d book", Other: "%d books"})`
