@@ -1024,13 +1024,16 @@ Version 2.0's core, which every 2.x tool reads:
   writes the explicit indexes (`%[2]d`) that `fmt` needs. A `%%` is shown as
   the `%` it prints and read back as `%%`; a `%` in a text without verbs stays
   as it is.
-- A verb that was typed as text, where its placeholder is gone, is read as that
-  placeholder. A typed one more than the source has gets no argument of
-  another's, so the import refuses it. The unit needs work where a placeholder is
-  gone and what was typed may be meant for it and isn't clear (`%x`, or `%s` and
-  `%[1]s` for the same argument), and wherever something with an index was typed
-  that's no verb of the source (`%[2].2f`). In a plural unit, `%d` is the count,
-  also when the source leaves it out ("One book").
+- A verb that was typed as text is read as a placeholder only when it's written
+  as the source has it (`%5.2f`), or that with its index (`%5.2[3]f`), and the
+  placeholder it stands for is gone. In a plural unit, `%d` is the count, also
+  when the source leaves it out ("One book"). The unit needs work for anything
+  else that looks like a verb, whether `fmt` can read it or not (`%x`, `%05d`,
+  `%[2d`, `%1$s`), and where more than one argument may be meant. A percent sign
+  after a number ("50% off") or before a space and a word ("in % of") doesn't
+  look like a verb, nor does one that the source's text has too.
+- A unit whose placeholders hold more than 1,000 percent signs needs work, and
+  isn't taken apart.
 - A translation may print an argument more often than the source does. That
   placeholder shows its index (`disp="%[2]s"`), so it can be moved too.
 - A stale unit has a note with the source text it was made from.

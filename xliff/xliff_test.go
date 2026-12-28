@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -247,8 +248,8 @@ func TestRead_CountTyped(t *testing.T) {
 	s := strings.NewReplacer(">X<", ">%d X<", ": X<", ": %d<").Replace(write(t, f))
 	s = strings.Replace(s, `disp="%d"/> Y`, `disp="%d"/> %d Y`, 1)
 	got := read(t, s)
-	if other := got.Units[0].Text.Other; other != "%d %d Y" { // refused: which argument is the second?
-		t.Errorf("the count and one more: %q", other)
+	if other := got.Units[0]; other.Text.Other != "%d %%d Y" || !other.NeedsWork {
+		t.Errorf("the count and one more: %+v", other)
 	}
 	if a, b := got.Units[0].Text.One, got.Units[1].Text.One; a != "%d X" || b != "%[2]s: %[1]d" {
 		t.Errorf("read %q and %q", a, b)
@@ -265,17 +266,56 @@ func TestRead_NeedsWork(t *testing.T) {
 		want           bool
 	}{
 		{ph1 + " owes " + ph2, ph1 + " %x", true},
-		{ph1 + " owes " + ph2, ph1 + ph2 + " %x", false},
+		{ph1 + " owes " + ph2, ph1 + ph2 + " %x", true},
 		{ph1 + " owes " + ph2, ph1 + " 100% off", false},
 		{ph1 + " owes " + ph2, ph1, false},
 		{`<ph id="1" equiv="%"/><ph id="2" equiv="d"/>` + ph1, "a", true}, // a verb in two placeholders
 		{ph2 + ` of <ph id="3" equiv="%"/><ph id="4" equiv="d"/>`, `<ph id="3" equiv="%"/><ph id="4" equiv="d"/> of ` + ph2, true},
 		{ph1 + " paid " + ph3, ph1 + " %[2].2f", true}, // the index stands before the precision
 		{ph1 + " paid " + ph3, ph1 + ph3 + " %[0]d", true},
-		{ph1 + " paid " + ph3, ph1 + ph3 + " 100%[1]", false},
+		{ph1 + " paid " + ph3, ph1 + ph3 + " 100%[1]", true},
 		{ph1 + " owes " + `<ph id="2" equiv="%s"/>`, "%s %[1]s", true}, // is the first one meant twice?
 		{ph1 + " owes " + ph2, ph1 + " 100%er", false},
-		{ph1 + `<ph id="2" equiv="%s"/>`, "%[1]s: %s", false},
+		{ph1 + `<ph id="2" equiv="%s"/>`, "%[1]s: %s", true},
+		{ph1 + `<ph id="2" equiv="%s"/>`, "%[2]s: %[1]s", false},
+		{ph1 + `<ph id="2" equiv="%s"/>`, "%s, %s", false},
+		{ph1 + `<ph id="2" equiv="%s"/>`, "%s", true}, // which of the two is left out?
+		{ph1 + " owes " + ph2, ph1 + " %-d", true},
+		{ph1 + " owes " + ph2, ph1 + " % d", true},
+		{ph1 + " owes " + ph2, ph1 + " %D", true},
+		{ph1 + " owes " + ph2, ph1 + " %-[2]d", true},
+		{ph1 + " owes " + ph2, ph1 + ph2 + " %[2]D", true},
+		{ph1 + " owes " + ph2, ph1 + " %[2d", true},
+		{ph1 + " owes " + ph2, ph1 + " 5%[2].2f", true},
+		{ph1 + " owes " + ph2, ph1 + " 5%[", true},
+		{ph1 + " owes " + ph2, ph1 + " 5 %d", true}, // a verb, or five percent?
+		{ph1 + " owes " + ph2, ph1 + " a %d", false},
+		{ph1 + " owes " + ph2, "in % des " + ph1, false},
+		{ph1 + " owes " + ph2, "%50 " + ph1, false},
+		{ph1 + " owes " + ph2 + " (%x)", ph1 + ph2 + " (%x)", false}, // so does the source
+		{ph2 + ` of <ph id="5" equiv="%d"/>`, "%[02]d / %[01]d", true},
+		{`<ph id="1" equiv="%*d"/> ` + ph2, "%02d, %*d", true},
+		{`<ph id="1" equiv="%*d"/> ` + ph2, "%[2]*d, %d", true},
+		{`<ph id="1" equiv="%*d"/> ` + ph2, `<ph id="1" equiv="%d"/>`, true},
+		{ph1 + ph1, ph1, true}, // which of the two?
+		{ph1 + " owes " + ph2, ph1 + " %xer", true},
+		{ph1 + ` (%<mrk id="m">x</mrk>)`, ph1 + ` (%<mrk id="m">x</mrk>)`, false},
+		{ph1 + " owes " + ph2, ph1 + " %1$d", true},
+		{ph1 + " owes " + ph2, ph1 + " 5% 2$d", true},
+		{ph1 + " owes " + ph2, ph1 + " 5% $", false},
+		{ph1 + " owes " + ph2, ph1 + " %\u200ed", true},
+		{ph1 + " owes " + ph2, ph1 + " 5%% off", true},
+		{ph1 + " owes " + ph2, ph1 + " %" + strings.Repeat("0", 50) + "d", true},
+		{ph1 + " owes " + ph2, ph1 + ` %<mrk id="m">-d</mrk>`, true},
+		{ph1 + " owes " + ph2, ph1 + ` %<!-- x -->D`, true},
+		{ph1 + " owes " + ph2, ph1 + ` <pc id="c">%</pc>d`, false},
+		{ph1 + " owes " + ph2, ph1 + ph2 + `<ph id="x"/>`, true},
+		{ph1 + " owes " + ph2, ph1 + `<ph id="2" equiv="%[1]d"/>`, true},
+		{ph1 + " owes " + ph2, ph1 + `<ph id="2" equiv="%[2]d"/>`, false},
+		{ph1 + " owes " + ph2, ph1 + `<ph id="2" equiv="%05d"/>`, false},
+		{`<ph equiv="%s"/>`, `<ph equiv="%s"/>`, true}, // the standard demands an id
+		{`<ph id="b" equiv="[b]"/>`, `<ph id="b"/><ph id="b"/>`, true},
+		{`<ph id="b" equiv="[b]"/>`, `<ph id="b"/>`, false},
 		{ph1 + " owes " + ph2, `<ph id="1"/><ph id="1"/>`, true},
 		{`<ph id="1" equiv="50% off"/>`, `<ph id="1" equiv="50% off"/> 20%x`, false}, // no verb: the text doesn't go through fmt
 	} {
@@ -288,8 +328,8 @@ func TestRead_NeedsWork(t *testing.T) {
 // A form for one number may leave the count out, so its source doesn't say that a
 // verb was meant for it.
 func TestRead_CountMistyped(t *testing.T) {
-	for typed, want := range map[string]bool{"%s Buch": true, "%v Buch": true, "%[1]02d Buch": true, "%d Buch": false, "%[1]d Buch": false, "Ein Buch (50%off)": false, "%d Buch %x": false,
-		`<ph id="t1" equiv="%d"/> Buch %x`: false} {
+	for typed, want := range map[string]bool{"%s Buch": true, "%v Buch": true, "%[1]02d Buch": true, "%d Buch": false, "%[1]d Buch": false, "Ein Buch (50%off)": false, "%d Buch %x": true,
+		`<ph id="t1" equiv="%d"/> Buch %x`: true, `<ph id="t1" equiv="%d"/> Buch %d`: true, "%d Buch %d": true, "5 %d Buch": true} {
 		s := write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{
 			{Key: "a", Plural: true, Source: i18n.Forms{One: "One book", Other: "%d books"}, Text: i18n.Forms{One: "X", Other: "%d Y"}}}})
 		if u := read(t, strings.Replace(s, ">X<", ">"+typed+"<", 1)).Units[0]; u.NeedsWork != want {
@@ -298,15 +338,15 @@ func TestRead_CountMistyped(t *testing.T) {
 	}
 	s := write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{{Key: "a", Plural: true,
 		Source: i18n.Forms{One: "%[2]s: %[1]d", Other: "%[2]s: %[1]d"}, Text: i18n.Forms{One: "%[1]d X", Other: "%[2]s: %[1]d"}}}})
-	for typed, want := range map[string]bool{"%d": true, "%s": false} {
+	for typed, want := range map[string]bool{"%d": true, "%s": true, "%[2]s": false} {
 		if u := read(t, strings.Replace(s, " X<", " "+typed+"<", 1)).Units[0]; u.NeedsWork != want {
 			t.Errorf("%q beside the count: %+v", typed, u)
 		}
 	}
 	s = write(t, i18n.Translations{Source: "en", Locale: "de", Units: []i18n.Unit{{Key: "a", Plural: true,
 		Source: i18n.Forms{One: "%d book", Other: "%d books"}, Text: i18n.Forms{One: "%d X", Other: "%d Y"}}}})
-	if u := read(t, strings.Replace(s, " X<", " %x<", 1)).Units[0]; u.NeedsWork {
-		t.Errorf("a percent sign beside the count: %+v", u)
+	if u := read(t, strings.Replace(s, " X<", " %x<", 1)).Units[0]; !u.NeedsWork {
+		t.Errorf("another verb beside the count: %+v", u)
 	}
 }
 
@@ -317,10 +357,16 @@ func TestRead_TypedVerbs(t *testing.T) {
 	args := []any{"Alice", "Bob", 7}
 	of := []string{"%s", "%s", "%d"}
 	type put struct{ text, prints string } // prints is "?" for any argument, and "" for none
+	// Bad ones are what the source has nowhere, whether fmt can read them or not.
 	const bad = "bad"
 	puts := []put{{`<ph id="1" equiv="%s"/>`, "Alice"}, {`<ph id="2" equiv="%s"/>`, "Bob"}, {`<ph id="3" equiv="%d"/>`, "7"},
 		{`<ph id="1"/>`, "Alice"}, {`<ph id="2"/>`, "Bob"}, {"%s", "?"}, {"%d", "?"}, {"%[1]s", "Alice"}, {"%[2]s", "Bob"}, {"%[3]d", "7"},
-		{"%5s", "?"}, {"%[2].2f", bad}, {"%[0]d", bad}, {"%[3]02d", bad}, {"%x", bad}, {"%[x]d", bad}, {"word", ""}, {"100%", ""}}
+		{"word", ""}, {"100%", ""}, {"50% off", ""}}
+	good := len(puts)
+	for _, text := range strings.Fields("%5s %[2].2f %[0]d %[3]02d %x %[x]d %-d %+d %[03]d %[01]s %D %S %[3]D %[2d %[ %*d %[1]*d %.*f %-[3]d %w %T %\u00e9 %1$s %3$d %% %\u200fd %-5D") {
+		puts = append(puts, put{text, bad})
+	}
+	puts = append(puts, put{"% d", bad}, put{"% [3]d", bad})
 	accepted := 0
 	for range 40_000 {
 		n := 1 + r.IntN(3)
@@ -330,7 +376,10 @@ func TestRead_TypedVerbs(t *testing.T) {
 			source = append(source, fmt.Sprintf(`<ph id="%d" equiv="%s"/>`, i+1, of[i]))
 		}
 		for range 1 + r.IntN(4) {
-			x := puts[r.IntN(len(puts))]
+			x := puts[r.IntN(good)]
+			if r.IntN(8) == 0 {
+				x = puts[good+r.IntN(len(puts)-good)]
+			}
 			if x.text == `<ph id="2"/>` && n == 1 { // no such placeholder
 				continue
 			}
@@ -346,6 +395,9 @@ func TestRead_TypedVerbs(t *testing.T) {
 				fits = fits && arg < n && string(letter) == of[arg][1:]
 			}
 		}
+		if !u.NeedsWork && slices.ContainsFunc(want, func(x put) bool { return x.prints == bad }) {
+			t.Fatalf("%q for %q is %q, and needs no work", target, source, u.Text.Other)
+		}
 		if u.NeedsWork || sig.Broken || !fits || !sig.Reordered && sig.HasArgs() && len(sig.Uses) < n {
 			continue
 		}
@@ -356,14 +408,11 @@ func TestRead_TypedVerbs(t *testing.T) {
 		} else {
 			out = strings.ReplaceAll(out, "%%", "%")
 		}
-		printed, typed, mistake := map[string]int{}, []string{}, false
+		printed, typed := map[string]int{}, []string{}
 		for i, got := range strings.Split(out, "|") {
 			got = strings.TrimSpace(got)
 			switch want[i].prints {
 			case "":
-				continue
-			case bad:
-				mistake = true
 				continue
 			case "?":
 				typed = append(typed, got)
@@ -374,7 +423,7 @@ func TestRead_TypedVerbs(t *testing.T) {
 			}
 			printed[got]++
 		}
-		if len(printed) < n && (mistake || slices.ContainsFunc(typed, func(got string) bool { return printed[got] > 1 })) {
+		if len(printed) < n && slices.ContainsFunc(typed, func(got string) bool { return printed[got] > 1 }) {
 			t.Fatalf("%q for %q prints %q, and needs no work", target, source, out)
 		}
 	}
@@ -435,6 +484,29 @@ func TestRead_LargeTexts(t *testing.T) {
 	}
 }
 
+// A large text takes memory by its size too.
+func TestRead_Memory(t *testing.T) {
+	const n = 500_000
+	verbs := strings.Repeat("%s", n)
+	for name, unit := range map[string][2]string{
+		"verbs typed in the target": {ph1, verbs},
+		"verbs typed in the source": {ph1 + verbs, "a"},
+		"a placeholder of verbs":    {`<ph id="1" equiv="` + verbs + `"/>`, `<ph id="1"/>`},
+		"what a placeholder shows":  {ph1, ph1 + `<ph id="2" equiv="%s" disp="` + verbs + `"/>`},
+	} {
+		s := file(`<unit id="u"><segment><source>` + unit[0] + `</source><target>` + unit[1] + `</target></segment></unit>`)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		read(t, s)
+		runtime.ReadMemStats(&after)
+		if times := (after.TotalAlloc - before.TotalAlloc) / uint64(len(s)); times > 60 {
+			t.Errorf("%s: %d times the file's size", name, times)
+		} else {
+			t.Logf("%s: %d times the file's size", name, times)
+		}
+	}
+}
+
 func TestWrite_SourceWithoutOther(t *testing.T) {
 	f := i18n.Translations{Source: "RU", Locale: "de", Units: []i18n.Unit{{Key: "k", Plural: true, NeedsWork: true,
 		Source: i18n.Forms{One: "%d a", Few: "%d b", Many: "%d c"}, Previous: i18n.Forms{Other: "before"}, Text: i18n.Forms{One: "x", Other: "%d y"}}}}
@@ -480,18 +552,18 @@ func TestRead_Placeholders(t *testing.T) {
 		{"written as text", ph1 + " owes " + ph2, "%s: %d", "%s: %d"},
 		{"written as text the other way round", ph1 + " owes " + ph2, "%d: %s", "%[2]d: %[1]s"},
 		{"one of them written as text", ph1 + " owes " + ph2, ph2 + ": %s", "%[2]d: %[1]s"},
-		{"written as text beside the placeholder", ph1 + " owes " + ph2, ph1 + ph2 + ": %s", "%s%d: %s"}, // refused: there's no third argument
+		{"written as text beside the placeholder", ph1 + " owes " + ph2, ph1 + ph2 + ": %s", "%s%d: %%s"}, // these need work: see below
 		{"written with an index", ph1 + " owes " + ph2, ph1 + " %[2]d", "%s %[2]d"},
-		{"written with a width", ph1 + " owes " + ph2, "%02d: " + ph1, "%02[2]d: %[1]s"},
+		{"written with a width", ph1 + " owes " + ph2, "%02d: " + ph1, "%%02d: %[1]s"},
 		{"a width of the translator's", ph1 + " owes " + ph2, `<ph id="2" equiv="%5d"/>: ` + ph1, "%5[2]d: %[1]s"},
-		{"typed again after a move", ph1 + " owes " + ph2, ph2 + " %s " + ph1 + " %s", "%[2]d %[3]s %[1]s %[3]s"}, // refused
-		{"two alike, one with a width", ph1 + `<ph id="2" equiv="%s"/>`, "%5s, %s", "%5s, %s"},
+		{"typed again after a move", ph1 + " owes " + ph2, ph2 + " %s " + ph1 + " %s", "%[2]d %%s %[1]s %%s"},
+		{"two alike, one with a width", ph1 + `<ph id="2" equiv="%s"/>`, "%5s, %s", "%%5s, %[1]s"},
 		{"the second of two alike", ph1 + `<ph id="2" equiv="%s"/>`, "%[2]s", "%[2]s"},
 		{"one more that shows no index", ph1, ph1 + `<ph id="9" equiv="%s" disp="%s"/>`, "%s%s"},                                              // refused
 		{"one more without the first argument", `<ph id="1" equiv="%[2]d"/>`, `<ph id="1" equiv="%[2]d"/><ph id="9" equiv="%d"/>`, "%[2]d%d"}, // refused
 		{"a word after a percent sign", ph2 + "% of", "100%er " + ph2, "100%%er %d"},
 		{"two alike written as text", ph1 + `<ph id="2" equiv="%s"/>`, "%s, %s", "%s, %s"},
-		{"another verb written as text", ph1 + " owes " + ph2, ph1 + " %x", "%[1]s %%x"}, // and it needs work: see below
+		{"another verb written as text", ph1 + " owes " + ph2, ph1 + " %x", "%[1]s %%x"},
 		{"a percent sign", ph2 + "% of " + ph1, ph2 + " % " + ph1, "%d %% %s"},
 		{"a percent sign without verbs", "50% off", "50% manj", "50% manj"},
 		{"indexes from the start", `<ph id="1" equiv="%[2]s"/> <ph id="2" equiv="%[1]d"/>`, `<ph id="1" equiv="%[2]s"/>`, "%[2]s"},
@@ -759,25 +831,21 @@ func oddPercent(s string) bool {
 	})
 }
 
-// showsVerb reports whether people would see a verb in the target, written as
-// "%%d".
+// showsVerb reports whether people would see something like a verb in the
+// target, written as "%%d", that the source doesn't show.
 func showsVerb(source, target string) bool {
-	var known []string
-	for _, p := range verbs.Split(source) {
-		known = append(known, p.Text)
-	}
-	return slices.ContainsFunc(verbs.Split(target), func(x verbs.Part) bool {
-		s := strings.ReplaceAll(x.Text, "%%", "%")
-		for i := range len(s) {
-			if x.Args == nil && s[i] == '%' {
-				if indexed(s[i:]) {
-					return true
-				}
-				if p, ok := directive(s[i:]); ok && (verbs.Parse(p.Text).IsFormat() || slices.Contains(known, p.Text)) {
-					return true
+	like := func(text string) (all []string) {
+		for _, p := range verbs.Split(text) {
+			s := strings.ReplaceAll(p.Text, "%%", "%")
+			for i := range len(s) {
+				if p.Args == nil && s[i] == '%' {
+					verb, _ := verbLike(s, i)
+					all = append(all, verb)
 				}
 			}
 		}
-		return false
-	})
+		return all
+	}
+	shown := append(like(source), "")
+	return slices.ContainsFunc(like(target), func(verb string) bool { return !slices.Contains(shown, verb) })
 }
