@@ -403,6 +403,35 @@ func TestImport_SourceChanged(t *testing.T) {
 	}
 }
 
+// Nobody can translate a text that shows nothing, so the file has the code's.
+func TestImport_HiddenSource(t *testing.T) {
+	tr, c := filesSetup(t)
+	mustSet(t, tr, "en", "a", "")
+	mustSetForms(t, tr, "en", "p", Forms{})
+	c.tick()
+	f := mustExport(t, tr, "sl", Query{})
+	if a, p := unit(t, f, "a"), unit(t, f, "p"); a.Source.Other != "Apples" || p.Source != bookForms {
+		t.Errorf("exported: %+v, %+v", a, p)
+	}
+	fill(&f, "a", Forms{Other: "x"})
+	fill(&f, "p", named("sl"))
+	c.tick()
+	if cs, err := tr.Preview("sl", f); err != nil || summary(cs) != "a:added p:added" {
+		t.Errorf("still hidden: %s, %v", summary(cs), err)
+	}
+	// Shown again: with other words, or with the code's own.
+	mustSet(t, tr, "en", "a", "Pears")
+	if _, err := tr.Reset("en", "p"); err != nil {
+		t.Fatal(err)
+	}
+	if got := summary(importBoth(t, tr, "sl", f)); got != "a:added! p:added" {
+		t.Errorf("shown again: %s", got)
+	}
+	if a, p := entryOf(t, tr, "sl", "a"), entryOf(t, tr, "sl", "p"); !a.Stale || a.Base != "Apples" || p.Stale {
+		t.Errorf("entries: %+v, %+v", a, p)
+	}
+}
+
 // A regional locale is based on its language's text, which no file has.
 func TestImport_Regional(t *testing.T) {
 	tr, c := filesSetup(t)
@@ -432,6 +461,62 @@ func TestImport_Regional(t *testing.T) {
 	c.tick()
 	if got := summary(importBoth(t, tr, "ar-EG", f)); got != "a:confirmed" || entryOf(t, tr, "ar-EG", "a").Stale {
 		t.Errorf("changes = %s", got)
+	}
+}
+
+// Without the export's time, an edit of the language's text may be newer.
+func TestImport_RegionalWithoutTime(t *testing.T) {
+	tr, c := filesSetup(t)
+	mustSet(t, tr, "ar", "a", "ar 1")
+	mustSet(t, tr, "ar-EG", "a", "eg")
+	c.tick()
+	mustSet(t, tr, "ar", "a", "ar 2")
+	f := mustExport(t, tr, "ar-EG", Query{})
+	f.Exported = time.Time{}
+	fill(&f, "a", Forms{Other: "eg"})
+	fill(&f, "n", Forms{Other: "eg %d"}) // no Arabic text: nothing to be newer
+	c.tick()
+	mustSet(t, tr, "ar", "a", "ar 3")
+	if got := summary(importBoth(t, tr, "ar-EG", f)); got != "n:added" || !entryOf(t, tr, "ar-EG", "a").Stale {
+		t.Errorf("changes = %s", got)
+	}
+}
+
+// A time that hasn't come yet says nothing about which edit is newer.
+func TestImport_ExportedLater(t *testing.T) {
+	tr, c := filesSetup(t)
+	f := mustExport(t, tr, "sl", Query{})
+	f.Exported = f.Exported.Add(24 * time.Hour)
+	c.tick()
+	mustSet(t, tr, "sl", "a", "someone's")
+	c.tick()
+	fill(&f, "a", Forms{Other: "the file's"})
+	if got := summary(importBoth(t, tr, "sl", f)); got != "a:conflict" {
+		t.Errorf("changes = %s", got)
+	}
+}
+
+// Where one form is all a language has, a text fits whichever kind its key is.
+// It was made for the other kind, so it's to be looked at again.
+func TestImport_KeyChangedKindOneForm(t *testing.T) {
+	tr, c := filesSetup(t)
+	addLocale(t, tr, "ja")
+	f := mustExport(t, tr, "ja", Query{})
+	fill(&f, "n", Forms{Other: "%d x"})
+	fill(&f, "p", Forms{Other: "%d y"})
+	r := release("p", "%d books", "a", "Apples")
+	r.addPlural("n", Forms{One: "The last one", Other: "%d left"}, nil)
+	c.tick()
+	tr = newT(t, tr.db, r, c.option())
+	mustLoad(t, tr)
+	cs := importBoth(t, tr, "ja", f)
+	if got := summary(cs); got != "n:added! p:added" {
+		t.Errorf("changes = %s", got)
+	}
+	for _, x := range cs { // what the change says is what's stored
+		if e := entryOf(t, tr, "ja", x.Key); e.Stale != x.Stale {
+			t.Errorf("%s: %+v", x.Key, e)
+		}
 	}
 }
 

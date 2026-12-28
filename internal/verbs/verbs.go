@@ -57,6 +57,7 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 	var verbs []string
 	argNum := 0
 	end := len(format)
+	bracket := strings.LastIndexByte(format, ']') // so that no index looks for one in vain
 	for i := 0; i < end; {
 		if format[i] != '%' {
 			i++
@@ -78,7 +79,7 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 
 		// An index, then a '*' width or a numeric width.
 		var afterIndex bool
-		argNum, i, afterIndex, good = argIndex(&sig, format, i, argNum, good)
+		argNum, i, afterIndex, good = argIndex(&sig, format, i, argNum, bracket, good)
 		if i < end && format[i] == '*' {
 			sig.use(argNum, '*')
 			argNum++
@@ -104,7 +105,7 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 			if afterIndex { // "%[3].2d"
 				good = false
 			}
-			argNum, i, afterIndex, good = argIndex(&sig, format, i, argNum, good)
+			argNum, i, afterIndex, good = argIndex(&sig, format, i, argNum, bracket, good)
 			if i < end && format[i] == '*' {
 				sig.use(argNum, '*')
 				argNum++
@@ -120,7 +121,7 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 		}
 
 		if !afterIndex {
-			argNum, i, _, good = argIndex(&sig, format, i, argNum, good)
+			argNum, i, _, good = argIndex(&sig, format, i, argNum, bracket, good)
 		}
 		if i >= end {
 			sig.Broken = true // %!(NOVERB)
@@ -151,12 +152,12 @@ func parseFormat(format string, collectVerbs bool) (Signature, []string) {
 
 // argIndex reads an optional "[n]" at format[i:], as fmt's argNumber does.
 // A malformed or zero index makes the verb bad.
-func argIndex(sig *Signature, format string, i, argNum int, good bool) (int, int, bool, bool) {
+func argIndex(sig *Signature, format string, i, argNum, bracket int, good bool) (int, int, bool, bool) {
 	if i >= len(format) || format[i] != '[' {
 		return argNum, i, false, good
 	}
 	sig.Reordered = true
-	for j := i + 1; j < len(format); j++ {
+	for j := i + 1; j <= bracket; j++ {
 		if format[j] == ']' {
 			n, ok := atoi(format[i+1 : j])
 			if !ok {
