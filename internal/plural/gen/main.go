@@ -156,7 +156,8 @@ func rules(raw map[string]string) (string, error) {
 		}
 	}
 
-	var uses, cases strings.Builder
+	var uses, cases, gettext strings.Builder
+	index := 0
 	other := len(order) - 1
 	for form := range order {
 		// A form that whole numbers never use, or only from a million on.
@@ -168,13 +169,21 @@ func rules(raw map[string]string) (string, error) {
 			uses.WriteString(", Single: true")
 		}
 		uses.WriteString("},\n")
+		index++
 	}
+	last := index - 1
+	index = 0
 	for _, c := range cats {
 		if first[c.form] < 0 || first[c.form] >= million {
 			continue
 		}
 		fmt.Fprintf(&cases, "case %s:\nreturn %s\n", c.cond.goText(), ident(c.form))
+		if index < last { // the last form is what's left, also where Other isn't used
+			fmt.Fprintf(&gettext, "%s ? %d : ", tight.Replace(c.cond.goText()), index)
+		}
+		index++
 	}
+	fmt.Fprintf(&gettext, "%d", last)
 	body := "return Other\n"
 	if cases.Len() > 0 {
 		body = "switch {\n" + cases.String() + "}\nreturn Other\n"
@@ -183,8 +192,13 @@ func rules(raw map[string]string) (string, error) {
 	if cases.Len() == 0 {
 		param = "_"
 	}
-	return fmt.Sprintf("Uses: []Use{\n%s},\npick: func(%s uint64) Form {\n%s},\n", uses.String(), param, body), nil
+	return fmt.Sprintf("Uses: []Use{\n%s},\nGettext: %q,\npick: func(%s uint64) Form {\n%s},\n",
+		uses.String(), gettext.String(), param, body), nil
 }
+
+// tight writes a condition as PO files usually have it. Go and C agree on what
+// the operators in it mean.
+var tight = strings.NewReplacer(" == ", "==", " != ", "!=", " >= ", ">=", " <= ", "<=", " > ", ">", " < ", "<")
 
 func ident(form int) string { return strings.ToUpper(order[form][:1]) + order[form][1:] }
 

@@ -37,12 +37,6 @@ func (t *Translator) SetForms(code, key string, text Forms) error {
 	if err != nil {
 		return err
 	}
-	rules := t.rulesFor(e, canon)
-	for i, x := range allForms {
-		if _, used := rules.Use(plural.Form(i)); used == (text.Get(x) == "") && text != (Forms{}) {
-			return formsError(key, rules)
-		}
-	}
 	return t.save(canon, e, text)
 }
 
@@ -67,20 +61,37 @@ func (t *Translator) rulesFor(e *entry, code string) *plural.Rules {
 	return plural.For("")
 }
 
-func (t *Translator) save(code string, e *entry, text Forms) error {
+// checkText says why text can't be an override of e in code, or returns nil.
+func (t *Translator) checkText(code string, e *entry, text Forms) error {
+	rules := t.rulesFor(e, code)
+	for i, x := range allForms {
+		if _, used := rules.Use(plural.Form(i)); used == (text.Get(x) == "") && text != (Forms{}) {
+			return formsError(e.key, rules)
+		}
+	}
 	if bad, misfit := t.misfit(e, code, text); misfit {
 		return formatError(bad, e.key, e.text)
 	}
-	return t.db.Update(func(tx *bolt.Tx) error { return t.saveTx(t.top(tx), code, e, text) })
+	return nil
 }
 
-// saveTx stores an override whose forms are right for its key and locale.
-func (t *Translator) saveTx(top *bolt.Bucket, code string, e *entry, text Forms) error {
-	n, k := t.names(code), []byte(e.key)
-	texts := sub(top, n.text)
-	if texts == nil {
-		return unknownLocaleError(code)
+func (t *Translator) save(code string, e *entry, text Forms) error {
+	if err := t.checkText(code, e, text); err != nil {
+		return err
 	}
+	return t.db.Update(func(tx *bolt.Tx) error {
+		top := t.top(tx)
+		if sub(top, t.names(code).text) == nil {
+			return unknownLocaleError(code)
+		}
+		return t.saveTx(top, code, e, text, t.baseTx(top, code, e))
+	})
+}
+
+// saveTx stores an override whose forms are right for its key and locale, and
+// from, the source text it's based on. The locale exists.
+func (t *Translator) saveTx(top *bolt.Bucket, code string, e *entry, text, from Forms) error {
+	n, k := t.names(code), []byte(e.key)
 	bases, err := top.CreateBucketIfNotExists(n.base)
 	if err != nil {
 		return err
@@ -91,7 +102,6 @@ func (t *Translator) saveTx(top *bolt.Bucket, code string, e *entry, text Forms)
 	if base == nil {
 		base = &storepb.Base{}
 	}
-	from := t.baseTx(top, code, e)
 	if e.plural {
 		base.Forms, base.FormsSetUnix = from.record(), t.now().Unix()
 	} else {
@@ -105,7 +115,7 @@ func (t *Translator) saveTx(top *bolt.Bucket, code string, e *entry, text Forms)
 		return err
 	}
 	if !e.plural {
-		return texts.Put(k, []byte(text.Other))
+		return sub(top, n.text).Put(k, []byte(text.Other))
 	}
 	plurals, err := top.CreateBucketIfNotExists(n.plural)
 	if err != nil {
@@ -140,7 +150,7 @@ func (t *Translator) misfit(e *entry, code string, text Forms) (string, bool) {
 		bad := misfitOf(e.sig, text, plural.For(code))
 		return bad, bad != ""
 	}
-	return text.Other, e.sig.isFormat() && !fitsText(e.sig, text.Other)
+	return text.Other, e.sig.IsFormat() && !fitsText(e.sig, text.Other)
 }
 
 // baseTx is the source text an override in code is based on: the code's text
@@ -301,12 +311,7 @@ func (t *Translator) Search(code string, q Query) ([]Entry, error) {
 func (t *Translator) describeTx(top *bolt.Bucket, code string, e *entry) Entry {
 	en := Entry{Key: e.key, Meta: bytes.Clone(e.meta), Plural: e.plural}
 
-	en.SourceForms = e.forms
-	if ov, ok := t.overrideTx(top, t.source.Code, e); ok {
-		if _, misfit := t.misfit(e, t.source.Code, ov); !misfit {
-			en.SourceForms = ov
-		}
-	}
+	en.SourceForms = t.sourceTx(top, e)
 	en.Source = en.SourceForms.main()
 
 	if en.Forms, en.Override = t.overrideTx(top, code, e); !en.Override {
@@ -316,26 +321,38 @@ func (t *Translator) describeTx(top *bolt.Bucket, code string, e *entry) Entry {
 	}
 	en.Text = en.Forms.main()
 	_, en.Misfit = t.misfit(e, code, en.Forms)
-	if base, ok := t.basedOnTx(top, code, e); ok {
+	if base, _, ok := t.basedOnTx(top, code, e); ok {
 		en.BaseForms, en.Base = base, base.main()
 		en.Stale = base != t.baseTx(top, code, e)
 	}
 	return en
 }
 
-// basedOnTx is the recorded source text of the override that shows: of its
-// forms, or of the single text that shows for all of them, in Other.
-func (t *Translator) basedOnTx(top *bolt.Bucket, code string, e *entry) (Forms, bool) {
+// sourceTx is what the source locale's visitors see: the deployment's edit when
+// there's one that fits, else the code's text.
+func (t *Translator) sourceTx(top *bolt.Bucket, e *entry) Forms {
+	if ov, ok := t.overrideTx(top, t.source.Code, e); ok {
+		if _, misfit := t.misfit(e, t.source.Code, ov); !misfit {
+			return ov
+		}
+	}
+	return e.forms
+}
+
+// basedOnTx is the recorded source text of the override that shows, and when
+// it was saved, in Unix seconds: of its forms, or of the single text that shows
+// for all of them, in Other.
+func (t *Translator) basedOnTx(top *bolt.Bucket, code string, e *entry) (from Forms, at int64, ok bool) {
 	n := t.names(code)
 	rec := baseRecord(sub(top, n.base), e.key)
 	if rec == nil {
-		return Forms{}, false
+		return Forms{}, 0, false
 	}
 	if e.plural && get(sub(top, n.plural), []byte(e.key)) != nil {
-		return formsOf(rec.Forms), rec.Forms != nil
+		return formsOf(rec.Forms), rec.GetFormsSetUnix(), rec.Forms != nil
 	}
 	// Without a time the record holds only what the forms were based on.
-	return Forms{Other: rec.GetText()}, rec.GetSetUnix() != 0
+	return Forms{Other: rec.GetText()}, rec.GetSetUnix(), rec.GetSetUnix() != 0
 }
 
 // Orphans lists the keys gone from the code, sorted. Prune deletes exactly

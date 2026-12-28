@@ -4,6 +4,46 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-28: the reviews of M7.1 and M7.2, by Gemini
+
+Nothing here was released. Nine faults were real and are mended:
+
+- **Plural texts:** `Load` took `%*d`, `%T`, `%c`, `%q` and `%U` as showing the
+  count. *How it got in:* the check listed the verbs `fmt` takes for a whole
+  number, and what matters is which of them tell two numbers apart.
+  *Why nothing caught it:* the fuzz test asked the same question as the check.
+  It now formats two numbers and compares.
+- **Wrong marks:** `Stale` was missing when a hidden English text was shown
+  again, when a regional file had no time, and when a key changed its kind in a
+  language with one form. *Why nothing caught it:* each was tested alone, and
+  these need two changes at once.
+- **PO's rule:** a file whose header counts fewer forms than its entries have
+  was read, and the rest dropped; and Cornish has numbers above 40,000 that
+  weren't tried. *Why nothing caught it:* a test asserted the first. The tests
+  used rules with other forms, never a header that contradicts its file.
+- **Time by the square of the size:** a text on very many lines, and an argument
+  index without its `]`. *Why nothing caught it:* fuzzing tries small inputs.
+  Both have a test with a large one.
+- **Later points taken along:** `Reset` of a plural text, a base record made for
+  the forms alone, `\x` escapes and letters split over two strings, more
+  spellings of the charset, strings after `#|` and `#~`, and an export time that
+  is still to come.
+
+## 2026-12-27: export, import and PO files (M7.2, v0.9.0)
+
+- **Landed:** `Export`, `Preview`, `Import` and the package `po`, as locked,
+  with `Unit.Hidden`. A file written by it passes `msgfmt -c` 0.21 and 1.0, and
+  comes back from Poedit, translate-toolkit, polib and `msgcat` with nothing to
+  save.
+- **Settled while building** (interface §8.6): a conflict that's overwritten by
+  name is reported as edited, so what's left under conflicts is what wasn't
+  saved; an edit in the very second of the export counts as after it; and a file
+  without a `Language` is refused.
+- **Moved:** the readers of formatting verbs and language codes are internal
+  packages now, because `po` needs them. They do what they did.
+- **Next:** the release, then XLIFF (M7.3).
+- **Waiting on you:** nothing.
+
 ## 2026-12-27: plural texts built (M7.1, v0.8.0)
 
 - **Landed:** `Plural`, `Forms`, `Counted`, `SetForms`, `FormsOf`, `ErrForms`
@@ -49,7 +89,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
 
 - **Asked by you:** plural forms, then PO, then XLIFF, as one design you see
   before any code. Not a priority.
-- **Landed:** the design only. [Interface §14](interface.md#14-amendment-i4-translation-files)
+- **Landed:** the design only. [Interface §13](interface.md#13-amendments)
   has the API and a sample of each file, [ADR 0004](adr/0004-plurals-and-files.md)
   the choices and what the tools did with sample files, and the roadmap has
   M7. Its "JSON first" is gone: PO comes first.

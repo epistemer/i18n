@@ -4,6 +4,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/epistemer/i18n/internal/langtag"
 )
 
 func TestCanonical_Valid(t *testing.T) {
@@ -130,9 +132,9 @@ func TestBaseLanguage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := baseLanguage(tt.code)
+			got := langtag.Base(tt.code)
 			if got != tt.want {
-				t.Errorf("baseLanguage(%q) = %q, want %q", tt.code, got, tt.want)
+				t.Errorf("langtag.Base(%q) = %q, want %q", tt.code, got, tt.want)
 			}
 		})
 	}

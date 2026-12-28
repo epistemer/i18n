@@ -39,7 +39,10 @@ type Use struct {
 // Rules are a language's rules for whole numbers.
 type Rules struct {
 	Uses []Use // the forms whole numbers use, in CLDR's order; never empty
-	pick func(n uint64) Form
+	// Gettext is the same rule as a PO file's Plural-Forms header has it: a C
+	// expression of n that gives an index into Uses.
+	Gettext string
+	pick    func(n uint64) Form
 }
 
 // Form returns the form for n.

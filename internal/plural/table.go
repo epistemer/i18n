@@ -11,6 +11,7 @@ var (
 			{Form: One, Examples: []int{1}, Single: true},
 			{Form: Other, Examples: []int{0, 2, 3, 100}},
 		},
+		Gettext: "n==1 ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -25,6 +26,7 @@ var (
 			{Form: One, Examples: []int{0, 1}},
 			{Form: Other, Examples: []int{2, 3, 4, 100}},
 		},
+		Gettext: "n<=1 ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case n <= 1:
@@ -39,6 +41,7 @@ var (
 			{Form: One, Examples: []int{0, 1}},
 			{Form: Other, Examples: []int{2, 3, 4, 100}},
 		},
+		Gettext: "n==0 || n==1 ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0 || n == 1:
@@ -57,6 +60,7 @@ var (
 			{Form: Many, Examples: []int{11, 12, 13, 111}},
 			{Form: Other, Examples: []int{100, 101, 102}},
 		},
+		Gettext: "n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0:
@@ -80,6 +84,7 @@ var (
 			{Form: Few, Examples: []int{2, 3, 4, 102}},
 			{Form: Many, Examples: []int{0, 5, 6, 100}},
 		},
+		Gettext: "n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1 && n%100 != 11:
@@ -99,6 +104,7 @@ var (
 			{Form: One, Examples: []int{1}, Single: true},
 			{Form: Other, Examples: []int{2, 3, 4, 100}},
 		},
+		Gettext: "n==0 ? 0 : n==1 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0:
@@ -114,6 +120,7 @@ var (
 		Uses: []Use{
 			{Form: Other, Examples: []int{0, 1, 2, 100}},
 		},
+		Gettext: "0",
 		pick: func(_ uint64) Form {
 			return Other
 		},
@@ -126,6 +133,7 @@ var (
 			{Form: Few, Examples: []int{3, 4, 9, 103}},
 			{Form: Other, Examples: []int{0, 5, 6, 100}},
 		},
+		Gettext: "n%10==1 && n%100!=11 && n%100!=71 && n%100!=91 ? 0 : n%10==2 && n%100!=12 && n%100!=72 && n%100!=92 ? 1 : (n%10>=3 && n%10<=4 || n%10==9) && (n%100<10 || n%100>19) && (n%100<70 || n%100>79) && (n%100<90 || n%100>99) ? 2 : 3",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1 && n%100 != 11 && n%100 != 71 && n%100 != 91:
@@ -145,6 +153,7 @@ var (
 			{Form: Few, Examples: []int{2, 3, 4, 102}},
 			{Form: Other, Examples: []int{0, 5, 6, 100}},
 		},
+		Gettext: "n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1 && n%100 != 11:
@@ -161,6 +170,7 @@ var (
 			{Form: One, Examples: []int{0, 1, 2, 100}},
 			{Form: Other, Examples: []int{4, 6, 9, 104}},
 		},
+		Gettext: "(n==1 || n==2 || n==3) || n%10!=4 && n%10!=6 && n%10!=9 ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case (n == 1 || n == 2 || n == 3) || n%10 != 4 && n%10 != 6 && n%10 != 9:
@@ -176,6 +186,7 @@ var (
 			{Form: Few, Examples: []int{2, 3, 4}},
 			{Form: Other, Examples: []int{0, 5, 6, 100}},
 		},
+		Gettext: "n==1 ? 0 : n>=2 && n<=4 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -196,6 +207,7 @@ var (
 			{Form: Many, Examples: []int{6}, Single: true},
 			{Form: Other, Examples: []int{4, 5, 7, 100}},
 		},
+		Gettext: "n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n==3 ? 3 : n==6 ? 4 : 5",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0:
@@ -220,6 +232,7 @@ var (
 			{Form: Few, Examples: []int{3, 4, 103}},
 			{Form: Other, Examples: []int{0, 5, 6, 100}},
 		},
+		Gettext: "n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 ? 2 : 3",
 		pick: func(n uint64) Form {
 			switch {
 			case n%100 == 1:
@@ -238,6 +251,7 @@ var (
 			{Form: One, Examples: []int{0, 1}},
 			{Form: Other, Examples: []int{2, 3, 4, 100}},
 		},
+		Gettext: "(n==0 || n==1) ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case (n == 0 || n == 1):
@@ -255,6 +269,7 @@ var (
 			{Form: Many, Examples: []int{7, 8, 9}},
 			{Form: Other, Examples: []int{0, 11, 12, 100}},
 		},
+		Gettext: "n==1 ? 0 : n==2 ? 1 : n>=3 && n<=6 ? 2 : n>=7 && n<=10 ? 3 : 4",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -277,6 +292,7 @@ var (
 			{Form: Few, Examples: []int{3, 4, 5}},
 			{Form: Other, Examples: []int{0, 20, 21, 100}},
 		},
+		Gettext: "(n==1 || n==11) ? 0 : (n==2 || n==12) ? 1 : (n>=3 && n<=10 || n>=13 && n<=19) ? 2 : 3",
 		pick: func(n uint64) Form {
 			switch {
 			case (n == 1 || n == 11):
@@ -297,6 +313,7 @@ var (
 			{Form: Few, Examples: []int{0, 20, 40, 100}},
 			{Form: Other, Examples: []int{3, 4, 5, 103}},
 		},
+		Gettext: "n%10==1 ? 0 : n%10==2 ? 1 : (n%100==0 || n%100==20 || n%100==40 || n%100==60 || n%100==80) ? 2 : 3",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1:
@@ -316,6 +333,7 @@ var (
 			{Form: Two, Examples: []int{2}, Single: true},
 			{Form: Other, Examples: []int{0, 3, 4, 100}},
 		},
+		Gettext: "n==1 ? 0 : n==2 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -332,6 +350,7 @@ var (
 			{Form: One, Examples: []int{1, 21, 31, 101}},
 			{Form: Other, Examples: []int{0, 2, 3, 100}},
 		},
+		Gettext: "n%10==1 && n%100!=11 ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1 && n%100 != 11:
@@ -350,6 +369,7 @@ var (
 			{Form: Many, Examples: []int{21, 41, 61, 101}},
 			{Form: Other, Examples: []int{4, 5, 6, 100}},
 		},
+		Gettext: "n==0 ? 0 : n==1 ? 1 : (n%100==2 || n%100==22 || n%100==42 || n%100==62 || n%100==82) || n%1000==0 && (n%100000>=1000 && n%100000<=20000 || n%100000==40000 || n%100000==60000 || n%100000==80000) || n!=0 && n%1000000==100000 ? 2 : (n%100==3 || n%100==23 || n%100==43 || n%100==63 || n%100==83) ? 3 : n!=1 && (n%100==1 || n%100==21 || n%100==41 || n%100==61 || n%100==81) ? 4 : 5",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0:
@@ -373,6 +393,7 @@ var (
 			{Form: One, Examples: []int{1}, Single: true},
 			{Form: Other, Examples: []int{2, 3, 4, 100}},
 		},
+		Gettext: "n==0 ? 0 : (n==0 || n==1) && n!=0 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0:
@@ -390,6 +411,7 @@ var (
 			{Form: Few, Examples: []int{2, 3, 4, 102}},
 			{Form: Other, Examples: []int{0, 10, 11, 100}},
 		},
+		Gettext: "n%10==1 && (n%100<11 || n%100>19) ? 0 : n%10>=2 && n%10<=9 && (n%100<11 || n%100>19) ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1 && (n%100 < 11 || n%100 > 19):
@@ -407,6 +429,7 @@ var (
 			{Form: One, Examples: []int{1, 21, 31, 101}},
 			{Form: Other, Examples: []int{2, 3, 4, 102}},
 		},
+		Gettext: "n%10==0 || n%100>=11 && n%100<=19 ? 0 : n%10==1 && n%100!=11 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 0 || n%100 >= 11 && n%100 <= 19:
@@ -424,6 +447,7 @@ var (
 			{Form: Few, Examples: []int{0, 2, 3, 101}},
 			{Form: Other, Examples: []int{20, 21, 22, 100}},
 		},
+		Gettext: "n==1 ? 0 : n==0 || n!=1 && n%100>=1 && n%100<=19 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -443,6 +467,7 @@ var (
 			{Form: Many, Examples: []int{11, 12, 13, 111}},
 			{Form: Other, Examples: []int{20, 21, 22, 100}},
 		},
+		Gettext: "n==1 ? 0 : n==2 ? 1 : n==0 || n%100>=3 && n%100<=10 ? 2 : n%100>=11 && n%100<=19 ? 3 : 4",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -464,6 +489,7 @@ var (
 			{Form: Few, Examples: []int{2, 3, 4, 102}},
 			{Form: Many, Examples: []int{0, 5, 6, 100}},
 		},
+		Gettext: "n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 1:
@@ -484,6 +510,7 @@ var (
 			{Form: Few, Examples: []int{3, 4, 5, 102}},
 			{Form: Other, Examples: []int{0, 10, 11, 100}},
 		},
+		Gettext: "n%10==1 && n%100!=11 ? 0 : n==2 ? 1 : n!=2 && n%10>=2 && n%10<=9 && (n%100<11 || n%100>19) ? 2 : 3",
 		pick: func(n uint64) Form {
 			switch {
 			case n%10 == 1 && n%100 != 11:
@@ -503,6 +530,7 @@ var (
 			{Form: Few, Examples: []int{2, 3, 4}},
 			{Form: Other, Examples: []int{11, 12, 13, 100}},
 		},
+		Gettext: "n==0 || n==1 ? 0 : n>=2 && n<=10 ? 1 : 2",
 		pick: func(n uint64) Form {
 			switch {
 			case n == 0 || n == 1:
@@ -519,6 +547,7 @@ var (
 			{Form: One, Examples: []int{0, 1, 11}},
 			{Form: Other, Examples: []int{2, 3, 4, 100}},
 		},
+		Gettext: "n<=1 || n>=11 && n<=99 ? 0 : 1",
 		pick: func(n uint64) Form {
 			switch {
 			case n <= 1 || n >= 11 && n <= 99:

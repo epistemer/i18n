@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 
+	"github.com/epistemer/i18n/internal/langtag"
 	bolt "go.etcd.io/bbolt"
 	berrors "go.etcd.io/bbolt/errors"
 )
@@ -232,7 +233,7 @@ func (t *Translator) Match(code string) Locale {
 			out = l
 			return nil
 		}
-		if base := baseLanguage(canon); base != "" {
+		if base := langtag.Base(canon); base != "" {
 			if l, ok := t.offeredTx(tx, base); ok {
 				out = l
 				return nil

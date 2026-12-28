@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/epistemer/i18n/internal/fileerr"
 	"github.com/epistemer/i18n/internal/plural"
+	"github.com/epistemer/i18n/internal/verbs"
 )
 
 // Sentinel errors wrapped by the Translator's returned errors. Compare with
@@ -30,6 +32,10 @@ var (
 	ErrUnknownKey          = errors.New("i18n: unknown key")
 	ErrFormat              = errors.New("i18n: text doesn't fit the code's format verbs")
 	ErrForms               = errors.New("i18n: text doesn't have the plural forms of its language")
+	ErrFileSize            = errors.New("i18n: translation file is too large")
+	ErrFileSyntax          = errors.New("i18n: translation file can't be read")
+	ErrFileLocale          = errors.New("i18n: translation file is for another language")
+	ErrFilePlurals         = errors.New("i18n: translation file's plural forms don't match its language")
 )
 
 var (
@@ -42,6 +48,10 @@ var (
 	keyErrUnknownKey    = errKey("errors.i18n.unknown_key", "there's no text with the key %s", "not_found")
 	keyErrFormat        = errKey("errors.i18n.format", "the translation's placeholders must match the original's: %s", "invalid")
 	keyErrForms         = errKey("errors.i18n.forms", "this text needs these plural forms: %s", "invalid")
+	keyErrFileSize      = errKey("errors.i18n.file_size", "the file is larger than %s", "invalid")
+	keyErrFileSyntax    = errKeyOf("errors.i18n.file_syntax", "the file can't be read at line %d", "invalid", "int")
+	keyErrFileLocale    = errKey("errors.i18n.file_locale", "the file is for the language %s", "invalid")
+	keyErrFilePlurals   = errKey("errors.i18n.file_plurals", "the file's plural forms don't match the language %s", "invalid")
 )
 
 // publicSentinel is the sentinel variable that is public itself: T, K and
@@ -67,8 +77,11 @@ type errorKey struct {
 	kind string
 }
 
-func errKey(name, text, kind string) errorKey {
-	return errorKey{Key(name, text, []byte(`{"kind":"`+kind+`","args":["string"]}`)...), kind}
+func errKey(name, text, kind string) errorKey { return errKeyOf(name, text, kind, "string") }
+
+// errKeyOf is errKey for an argument of another Go type, arg.
+func errKeyOf(name, text, kind, arg string) errorKey {
+	return errorKey{Key(name, text, []byte(`{"kind":"`+kind+`","args":["`+arg+`"]}`)...), kind}
 }
 
 func errKeyNoArg(name, text, kind string) errorKey {
@@ -81,7 +94,7 @@ func errKeyNoArg(name, text, kind string) errorKey {
 type pubError struct {
 	err error // the variable, which Unwrap returns
 	key errorKey
-	arg string
+	arg any // a string, or a number for a text with %d
 	msg string
 }
 
@@ -93,7 +106,7 @@ func (e *pubError) T(ctx context.Context, _ ...any) string {
 	return e.key.T(ctx, e.arg)
 }
 
-func newPubError(sentinel error, key errorKey, arg, msg string) *pubError {
+func newPubError(sentinel error, key errorKey, arg any, msg string) *pubError {
 	return &pubError{err: sentinel, key: key, arg: arg, msg: msg}
 }
 
@@ -130,12 +143,12 @@ func unknownKeyError(key string) *pubError {
 }
 
 // formatError's argument is the code text's verbs. Set refuses a text only
-// when the code's is a format (signature.isFormat), so there's always one.
+// when the code's is a format (verbs.Signature.IsFormat), so there's always one.
 func formatError(text, key, codeText string) *pubError {
 	return newPubError(
 		ErrFormat,
 		keyErrFormat,
-		formatVerbs(codeText),
+		verbs.List(codeText),
 		fmt.Sprintf("%s: %q for key %q, whose code text is %q", ErrFormat, text, key, codeText),
 	)
 }
@@ -148,4 +161,38 @@ func formsError(key string, rules *plural.Rules) *pubError {
 		formNames(rules),
 		fmt.Sprintf("%s: key %q needs %s", ErrForms, key, formNames(rules)),
 	)
+}
+
+// FileError returns the ErrFileSyntax of a translation file that can't be
+// read, for a package that reads a format of its own. People see the line,
+// counted from 1; detail, which says what's wrong there, is for the logs.
+func FileError(line int, detail string) error {
+	return newPubError(ErrFileSyntax, keyErrFileSyntax, line, fmt.Sprintf("%s: line %d: %s", ErrFileSyntax, line, detail))
+}
+
+// The packages of this module that read files make the other errors with these.
+func init() {
+	fileerr.Size = func(limit int64) error {
+		return newDetailError(ErrFileSize, keyErrFileSize, byteSize(limit))
+	}
+	fileerr.Plurals = func(code string) error {
+		return newDetailError(ErrFilePlurals, keyErrFilePlurals, code)
+	}
+}
+
+func fileLocaleError(code string) *pubError {
+	return newDetailError(ErrFileLocale, keyErrFileLocale, code)
+}
+
+// byteSize writes a limit the way a setting for it is written: 16 MiB.
+func byteSize(n int64) string {
+	for _, u := range []struct {
+		size int64
+		name string
+	}{{1 << 30, "GiB"}, {1 << 20, "MiB"}, {1 << 10, "KiB"}} {
+		if n >= u.size && n%u.size == 0 {
+			return fmt.Sprintf("%d %s", n/u.size, u.name)
+		}
+	}
+	return fmt.Sprintf("%d bytes", n)
 }

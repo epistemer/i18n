@@ -3,6 +3,7 @@ package i18n
 import (
 	"fmt"
 	"github.com/epistemer/i18n/internal/testtext"
+	"github.com/epistemer/i18n/internal/verbs"
 	"sort"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestFits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := fits(parseSignature(tt.code), parseSignature(tt.ov)); got != tt.want {
+			if got := fits(verbs.Parse(tt.code), verbs.Parse(tt.ov)); got != tt.want {
 				t.Errorf("fits(%q, %q) = %v, want %v", tt.code, tt.ov, got, tt.want)
 			}
 		})
@@ -68,20 +69,20 @@ func TestParseSignature(t *testing.T) {
 		{"%\u00e4", "0:\u00e4", false, false},
 	}
 	for _, tt := range tests {
-		sig := parseSignature(tt.format)
+		sig := verbs.Parse(tt.format)
 		var pairs []string
-		for arg, verbs := range sig.uses {
+		for arg, used := range sig.Uses {
 			var vs []string
-			for v := range verbs {
+			for v := range used {
 				vs = append(vs, string(v))
 			}
 			sort.Strings(vs)
 			pairs = append(pairs, fmt.Sprintf("%d:%s", arg, strings.Join(vs, "")))
 		}
 		sort.Strings(pairs)
-		if got := strings.Join(pairs, " "); got != tt.uses || sig.reordered != tt.reordered || sig.broken != tt.broken {
-			t.Errorf("parseSignature(%q) = {%s reordered=%v broken=%v}, want {%s reordered=%v broken=%v}",
-				tt.format, got, sig.reordered, sig.broken, tt.uses, tt.reordered, tt.broken)
+		if got := strings.Join(pairs, " "); got != tt.uses || sig.Reordered != tt.reordered || sig.Broken != tt.broken {
+			t.Errorf("verbs.Parse(%q) = {%s reordered=%v broken=%v}, want {%s reordered=%v broken=%v}",
+				tt.format, got, sig.Reordered, sig.Broken, tt.uses, tt.reordered, tt.broken)
 		}
 	}
 }
@@ -109,8 +110,8 @@ func TestIsFormat(t *testing.T) {
 		"5% of % d":  false,
 		"50% off %s": true,
 	} {
-		if got := parseSignature(text).isFormat(); got != want {
-			t.Errorf("isFormat(%q) = %v, want %v", text, got, want)
+		if got := verbs.Parse(text).IsFormat(); got != want {
+			t.Errorf("IsFormat(%q) = %v, want %v", text, got, want)
 		}
 	}
 }
@@ -139,8 +140,8 @@ func TestFormatVerbs(t *testing.T) {
 		{"%\u00e4", "%\u00e4"},
 	}
 	for _, tt := range tests {
-		if got := formatVerbs(tt.format); got != tt.want {
-			t.Errorf("formatVerbs(%q) = %q, want %q", tt.format, got, tt.want)
+		if got := verbs.List(tt.format); got != tt.want {
+			t.Errorf("verbs.List(%q) = %q, want %q", tt.format, got, tt.want)
 		}
 	}
 }
@@ -214,12 +215,12 @@ func FuzzFit(f *testing.F) {
 		f.Add(s[0], s[1])
 	}
 	f.Fuzz(func(t *testing.T, code, ov string) {
-		cs := parseSignature(code)
-		if cs.broken || !cs.hasArgs() {
+		cs := verbs.Parse(code)
+		if cs.Broken || !cs.HasArgs() {
 			return
 		}
 		maxArg := -1
-		for arg := range cs.uses {
+		for arg := range cs.Uses {
 			maxArg = max(maxArg, arg)
 		}
 		if maxArg > 8 {
@@ -227,7 +228,7 @@ func FuzzFit(f *testing.F) {
 		}
 		args := make([]any, maxArg+1)
 		for i := range args {
-			a, ok := argFor(cs.uses[i])
+			a, ok := argFor(cs.Uses[i])
 			if !ok {
 				return
 			}
@@ -236,7 +237,7 @@ func FuzzFit(f *testing.F) {
 		if out := fmt.Sprintf(code, args...); strings.Contains(out, "%!") {
 			return // the code's own text doesn't format cleanly
 		}
-		if fits(cs, parseSignature(ov)) {
+		if fits(cs, verbs.Parse(ov)) {
 			if out := fmt.Sprintf(ov, args...); strings.Contains(out, "%!") && !strings.Contains(ov, "%!") {
 				t.Errorf("fits(%q, %q), but formatting gives %q", code, ov, out)
 			}

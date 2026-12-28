@@ -13,6 +13,7 @@ import (
 	"github.com/epistemer/i18n/internal/plural"
 	"github.com/epistemer/i18n/internal/storepb"
 	"github.com/epistemer/i18n/internal/testtext"
+	"github.com/epistemer/i18n/internal/verbs"
 	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
@@ -880,7 +881,7 @@ func FuzzFitForms(f *testing.F) {
 		}
 		args := []any{7}
 		for i := 1; i <= 9; i++ {
-			verbs := e.sig.uses[i]
+			verbs := e.sig.Uses[i]
 			if verbs == nil {
 				break
 			}
@@ -890,7 +891,7 @@ func FuzzFitForms(f *testing.F) {
 			}
 			args = append(args, a)
 		}
-		if len(e.sig.uses) != len(args) || strings.Contains(fmt.Sprintf(srcOther, args...), "%!") {
+		if len(e.sig.Uses) != len(args) || strings.Contains(fmt.Sprintf(srcOther, args...), "%!") {
 			return // an argument nobody uses, or the code's own text misuses one
 		}
 		tr := Forms{Zero: srcOther, One: one, Two: srcOther, Few: few, Many: srcOther, Other: srcOther}
@@ -985,7 +986,7 @@ func TestLoad_WarnsOncePerKey(t *testing.T) {
 // One text in two forms is checked by the stricter one, in whatever order a
 // language has them.
 func TestMisfitOf_SameTextTwice(t *testing.T) {
-	sig := parseSignature("%d books")
+	sig := verbs.Parse("%d books")
 	f := Forms{One: "a book", Two: "a book", Other: "%d"}
 	for _, singleOne := range []bool{true, false} {
 		rules := &plural.Rules{Uses: []plural.Use{{Form: plural.One, Single: singleOne}, {Form: plural.Two, Single: !singleOne}, {Form: plural.Other}}}

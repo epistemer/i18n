@@ -735,6 +735,10 @@ var (
 	ErrUnknownKey    = errors.New("i18n: unknown key")
 	ErrFormat        = errors.New("i18n: text doesn't fit the code's format verbs")
 	ErrForms         = errors.New("i18n: text doesn't have the plural forms of its language") // I4
+	ErrFileSize      = errors.New("i18n: translation file is too large")
+	ErrFileSyntax    = errors.New("i18n: translation file can't be read")
+	ErrFileLocale    = errors.New("i18n: translation file is for another language")
+	ErrFilePlurals   = errors.New("i18n: translation file's plural forms don't match its language")
 )
 ```
 
@@ -755,6 +759,14 @@ errors.
 | `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | the key | `not_found` |
 | `ErrFormat` | `errors.i18n.format` | `the translation's placeholders must match the original's: %s` | the code text's verbs | `invalid` |
 | `ErrForms` | `errors.i18n.forms` | `this text needs these plural forms: %s` | the forms, such as `one, few, other` | `invalid` |
+| `ErrFileSize` | `errors.i18n.file_size` | `the file is larger than %s` | the limit, such as `16 MiB` | `invalid` |
+| `ErrFileSyntax` | `errors.i18n.file_syntax` | `the file can't be read at line %d` | the line, an `int` | `invalid` |
+| `ErrFileLocale` | `errors.i18n.file_locale` | `the file is for the language %s` | the file's code | `invalid` |
+| `ErrFilePlurals` | `errors.i18n.file_plurals` | `the file's plural forms don't match the language %s` | the file's code | `invalid` |
+
+The last four are about a translation file (§8.6). A package that reads a format
+of its own makes an `ErrFileSyntax` with
+`func FileError(line int, detail string) error`; `detail` is for the logs.
 
 - The returned error is an unexported value, like an errors occurrence. Its
   `Error()` is today's text (`i18n: unknown locale: "xx"`), so logs don't
@@ -792,6 +804,176 @@ errors.
   permanent keys: renaming one orphans its translations.
 - With errors before v0.2.0, its amendment E1 (`Kind() string`), these errors show
   their text but `KindOf` gives `Internal`.
+
+### 8.6 Export and import (amendment I4)
+
+The core turns a locale's texts into plain data and back. The package `po`
+turns that data into files (§8.7), and `xliff` will too (§14). Neither format
+is known to the core, so anyone can add another in a package of their own.
+
+```go
+// Download
+f, err := tr.Export("ar", i18n.Query{Match: i18n.Untranslated})
+err = po.Write(w, f)
+
+// Upload: show what would change, then save it
+f, err := po.Read(r, maxBytes)
+changes, err := tr.Preview("ar", f)         // writes nothing
+changes, err = tr.Import("ar", f)           // one transaction
+changes, err = tr.Import("ar", f, "page.cart.books") // and take the file's text for this conflict
+```
+
+```go
+func (t *Translator) Export(code string, q Query) (Translations, error)
+func (t *Translator) Preview(code string, f Translations) (Changes, error)
+func (t *Translator) Import(code string, f Translations, overwrite ...string) (Changes, error)
+
+func Untranslated(e Entry) bool // for Query.Match
+func NeedsReview(e Entry) bool  // Stale or Misfit
+
+type Translations struct {
+	Source, Locale string
+	Exported       time.Time // zero when the file doesn't say
+	Units          []Unit
+}
+type Unit struct {
+	Key       string
+	Plural    bool
+	Source    Forms // what the source locale shows; a plain text is in Other
+	Previous  Forms // the source text a stale translation was made from
+	Text      Forms // the translation; empty when there is none
+	NeedsWork bool
+	Hidden    bool // shows nothing, on purpose: Text is empty and that's the translation
+}
+
+// package po
+func Write(w io.Writer, f i18n.Translations) error
+func Read(r io.Reader, limit int64) (i18n.Translations, error) // 0 means 16 MiB
+```
+
+`Export` takes `Search`'s `Query`: everything by default, `Untranslated`,
+`NeedsReview`, a prefix, or any function of an `Entry`.
+
+**The English in the file is the deployment's own:** what the source locale
+shows today, white-label edits included. A translator then translates what the
+deployment's visitors read. A text that the deployment hides is there as the code
+has it, since nobody can translate nothing. Exporting the source locale itself puts the code's
+text beside the deployment's edits, which moves a white-labeling from one
+deployment to another.
+
+```go
+type Change struct {
+	Key      string
+	Plural   bool
+	Kind     ChangeKind
+	Old, New Forms
+	Stale    bool  // made from a source text that has changed since the export
+	Err      error // why it's refused; public, like the Translator's other errors
+}
+type ChangeKind string // the kinds below
+type Changes []Change
+func (c Changes) Of(kind ChangeKind) Changes
+```
+
+| Kind | Meaning | Saved |
+|---|---|---|
+| `ChangeAdded` | the locale had no translation | yes |
+| `ChangeEdited` | the file's text replaces the one that was exported, or one named in `overwrite` | yes |
+| `ChangeConfirmed` | the same text, kept for a source text that changed; it's no longer stale | yes |
+| `ChangeConflict` | someone edited the text after the export | no; named in `overwrite`, it's a `ChangeEdited` |
+| `ChangeUnfinished` | the file marks it as needing work | no |
+| `ChangeRefused` | an unknown key, verbs that don't fit, missing forms | no |
+
+- **An edit made in the running app wins** over a file exported before it
+  (§1's first principle). The store already records when each edit was made,
+  and the file carries the time of the export. With no time in the file, every
+  text that would replace a different one is a conflict, and a time that is still
+  to come counts as none. Both times are in whole
+  seconds, so an edit in the same second as the export is a conflict too.
+- What an import saves counts as an edit like any other. A second upload of the
+  same file with other texts has conflicts, so a translator who goes on working
+  gets a new export.
+- `overwrite` names keys instead of saying "all", so a conflict that appears
+  between the preview and the import is never overwritten unseen.
+- One bad entry doesn't stop the others. A file that can't be read, is too
+  large, or is for another language changes nothing.
+- An empty translation in a file means "not translated", in both formats. So
+  an import never deletes a translation, and a text hidden on purpose with `""`
+  (§12) stays hidden. Its `Unit` has `Hidden`, and the file a comment that says
+  so to the translator.
+- When the source text changed between export and import, the translation is
+  saved with the source text it was made from, so it's `Stale` at once.
+  Otherwise it records what `Set` would (§8.1). Only the source forms that the
+  `Unit` has are compared, because a format may not have room for all of them:
+  PO holds two. A text made while its key was the other kind, plain or plural,
+  and that still fits, is `Stale` when the source reads differently now.
+- A regional translation is based on its base language's text (`ar` for
+  `ar-EG`), which no file has. When someone edits that after the export, or may
+  have because the file has no time, the regional text is `Stale` too.
+- Texts that stay as they are aren't in `Changes`. When a file has a key twice,
+  the first counts; `po.Read` refuses such a file.
+- A `Translations` without a `Locale` is taken for any locale.
+- A translation removed with `Reset` after the export comes back as
+  `ChangeAdded`. The preview shows it.
+
+### 8.7 The PO file (amendment I4)
+
+Slovenian, which has four forms:
+
+```po
+msgid ""
+msgstr ""
+"Language: sl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 ? 2 : 3);\n"
+"X-Source-Language: en\n"
+"X-I18n-Exported: 2026-12-26T04:00:00Z\n"
+
+#. Forms: 1, 101, 201 | 2, 102, 202 | 3, 4, 103 | 0, 5, 6, 100
+msgctxt "page.cart.books"
+msgid "%d book"
+msgid_plural "%d books"
+msgstr[0] "%d knjiga"
+msgstr[1] "%d knjigi"
+msgstr[2] "%d knjige"
+msgstr[3] "%d knjig"
+
+#, fuzzy
+#| msgid "Delivered to %s"
+msgctxt "page.order.delivered"
+msgid "Delivered to %s on %s"
+msgstr "Dostavljeno: %s"
+```
+
+- `msgctxt` is the key, `msgid` the source text, `msgstr` the translation.
+- `fuzzy` marks a translation that is stale or no longer fits, with the source
+  text it was made from. In Poedit that's "Needs work", and editing the text
+  or clearing the mark finishes it. Entries still fuzzy aren't imported.
+- **Forms are matched by the numbers they're for, not by position.** `Read`
+  runs the file's own `Plural-Forms` rule over sample numbers and compares it
+  with CLDR's, so a tool that rewrites the header with its own order still
+  imports correctly. A rule that can't be matched to the language refuses the
+  file (`ErrFilePlurals`), and so does an entry with more texts than the header
+  counts, as `msgfmt -c` does: the header isn't the one they were written with.
+- `go-format` goes on plain texts with verbs. It isn't put on plural ones, or
+  on a translation that leaves an argument out with an index (§5.2), because
+  `msgfmt -c` refuses both. The import checks the verbs either way.
+- `Language` is written with a hyphen and read with an underscore too
+  (`ar_EG`). A file without it is refused (`ErrFileSyntax`): nothing would say
+  what its plural forms are.
+- A plural entry has room for two source forms: `One`, and the main form
+  (§3.5). `X-Source-Language`, Poedit's header, says which they are.
+- An entry without a `msgctxt` has its `msgid` as the key. Obsolete entries
+  (`#~`) are left out.
+- **Limits:** `Read` stops at `limit` bytes with `ErrFileSize`; the app passes
+  its own limit, from its settings. It takes UTF-8 only. The plural rule is
+  arithmetic on `n`, read by a small parser with a limit on its length and
+  depth. A rule that divides by zero, or a file with more than six forms, is
+  refused.
+- For a regional locale such as `ar-EG`, a stale entry has no previous
+  `msgid`: its translation may be based on the `ar` text, not on English.
 
 ---
 
@@ -834,12 +1016,13 @@ Both use the process's registry, so a component test sees the app's real keys.
 
 ## 11. Explicitly out of scope
 
-- Who may edit, and the editing UI.
+- Who may edit, and the editing UI, the page that takes an uploaded file
+  included.
 - Translating errors, until the errors redesign.
 - Locale-aware numbers and dates, ordinals ("3rd"), counts with decimals,
   gender, translation files in the repository, fallback chains beyond the base
   language ([roadmap](roadmap.md)). Plural forms, import and export were here
-  until amendment I4 (§3.5, §14).
+  until amendment I4 (§3.5, §8.6).
 - Reading another library's store. Moving existing translations over is a
   one-off migration for the app, written against the layout in implementation.md.
 - Reading an app's schema. The packages that own tables, enums, routes and
@@ -870,166 +1053,20 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-12-22 | **Offered locales** (§6.4; [issue 18](https://github.com/epistemer/i18n/issues/18)). `SetOffered(code, on)` says whether visitors are given a locale, and `Offered()` lists those that are, the default first. `Middleware`, `Match` and `ParseAcceptLanguage` choose among them only, and `Cookie` and `SetCookie` refuse the others with `ErrUnknownLocale`; every other call sees every locale, and texts resolve as before. The default locale is always offered: turning it off is `ErrDefaultLocale`, a new variable whose errors are public as in §8.5. Before this, a locale was served from the moment it was created, and the only way to take it back deleted its texts. A field on `Locale` was considered and not chosen: a caller that builds a `Locale` to change its name would offer the language again by leaving the field out. The API was proposed by Claude and approved by epistemer as written in the issue; Claude chose the `errors.i18n.default_locale` key, text and kind, and `ErrUnknownLocale` for an invalid code. With nobody calling `SetOffered`, nothing changes. In effect from v0.6.0 |
 | 2026-12-11 | **Amendment I3: `With`** (§3.1, §3.2). `Key` and `DynamicWrap` return `*Translatable`, which implements `TKer` and adds `With(args ...any) Ter`; the package function `With(t Ter, args ...any) Ter` covers any other `Ter`. The result renders the key with the recorded arguments when it renders, ignores arguments given to its `T`, and has no `K`, so a flash renders it to text instead of keeping only its key. Replaces `i18n.Static(L10nX.T(ctx, n))`, which rendered too early. Proposed by epistemer; placement, name, return type and argument rule decided by epistemer on 2026-12-11 (four combination modes considered; one `With` chosen, the others on the roadmap's Later list). Every neozp module compiles unchanged; outside them, a variable inferred from `Key` can no longer be reassigned another `TKer`. In effect from v0.7.0 |
 | 2026-12-26 | **Clarified: a plain percent sign isn't a verb** (§5.2). `Set` refused "50% Rabatt" for "50% off", because `fmt` reads `% o` as a verb. The rule said "when the code's text has verbs" and didn't say what counts as one in a text that's shown without `args`. No new exported API; `T` is unchanged. Decided by Claude; overturnable. In effect from v0.7.1 |
-| 2026-12-26 | **Amendment I4: plural texts and translation files** (§14, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. The plural texts and `Entry.Stale` are in effect from v0.8.0 (§3.5, §5.4, §8); the files take effect with the next releases of roadmap M7. Clarified by Claude while building, from the design's review ([issue 27](https://github.com/epistemer/i18n/issues/27)): what stands for `Other` in a language without it, what `Stale` compares, one misfit form taking the others with it, and `T` without a translator |
-| 2026-12-27 | **`Unit.Hidden`** (§14.1). An exported text that was hidden on purpose says so, which I4's §14 promised a translator and `Unit` had no field for. Proposed by Claude, approved by epistemer on 2026-12-27. It takes effect with `Export` (roadmap M7.2) |
+| 2026-12-26 | **Amendment I4: plural texts and translation files** (§14, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. The plural texts and `Entry.Stale` are in effect from v0.8.0 (§3.5, §5.4, §8); `Export`, `Preview`, `Import` and `po` from v0.9.0 (§8.6, §8.7); `xliff` takes effect with the next release of roadmap M7 (§14). Clarified by Claude while building, from the design's review ([issue 27](https://github.com/epistemer/i18n/issues/27)): what stands for `Other` in a language without it, what `Stale` compares, one misfit form taking the others with it, and `T` without a translator |
+| 2026-12-27 | **`Unit.Hidden`** (§8.6). An exported text that was hidden on purpose says so, which I4 promised a translator and `Unit` had no field for. Proposed by Claude, approved by epistemer on 2026-12-27. In effect from v0.9.0, with `Export` |
 
 ---
 
-## 14. Amendment I4: translation files
+## 14. Amendment I4: the XLIFF file
 
 > Status: **locked by epistemer on 2026-12-26, not built yet.** Plural texts,
-> the amendment's first part, are in §3.5, §5.4 and §8 since v0.8.0. PO comes
-> next, then XLIFF ([roadmap M7](roadmap.md#m7-plural-texts-and-translation-files)):
-> §1 to §13 describe what the package does today, and each release folds its
-> part of this section into them. The facts behind the choices are in
-> [ADR 0004](adr/0004-plurals-and-files.md).
+> the amendment's first part, are in §3.5, §5.4 and §8 since v0.8.0, and the
+> import, the export and PO files in §8.6 and §8.7 since v0.9.0. XLIFF is what's
+> left ([roadmap M7](roadmap.md#m7-plural-texts-and-translation-files)). The
+> facts behind the choices are in [ADR 0004](adr/0004-plurals-and-files.md).
 
-### 14.1 Export and import
-
-The core turns a locale's texts into plain data and back. Two packages, `po`
-and `xliff`, turn that data into files. Neither format is known to the core,
-so anyone can add another in a package of their own.
-
-```go
-// Download
-f, err := tr.Export("ar", i18n.Query{Match: i18n.Untranslated})
-err = po.Write(w, f)
-
-// Upload: show what would change, then save it
-f, err := po.Read(r, maxBytes)
-changes, err := tr.Preview("ar", f)         // writes nothing
-changes, err = tr.Import("ar", f)           // one transaction
-changes, err = tr.Import("ar", f, "page.cart.books") // and take the file's text for this conflict
-```
-
-```go
-func (t *Translator) Export(code string, q Query) (Translations, error)
-func (t *Translator) Preview(code string, f Translations) (Changes, error)
-func (t *Translator) Import(code string, f Translations, overwrite ...string) (Changes, error)
-
-func Untranslated(e Entry) bool // for Query.Match
-func NeedsReview(e Entry) bool  // Stale or Misfit
-
-type Translations struct {
-	Source, Locale string
-	Exported       time.Time // zero when the file doesn't say
-	Units          []Unit
-}
-type Unit struct {
-	Key       string
-	Plural    bool
-	Source    Forms // what the source locale shows; a plain text is in Other
-	Previous  Forms // the source text a stale translation was made from
-	Text      Forms // the translation; empty when there is none
-	NeedsWork bool
-	Hidden    bool // shows nothing, on purpose: Text is empty and that's the translation
-}
-
-// packages po and xliff
-func Write(w io.Writer, f i18n.Translations) error
-func Read(r io.Reader, limit int64) (i18n.Translations, error) // 0 means 16 MiB
-```
-
-`Export` takes `Search`'s `Query`: everything by default, `Untranslated`,
-`NeedsReview`, a prefix, or any function of an `Entry`.
-
-**The English in the file is the deployment's own:** what the source locale
-shows today, white-label edits included. A translator then translates what the
-deployment's visitors read. Exporting the source locale itself puts the code's
-text beside the deployment's edits, which moves a white-labeling from one
-deployment to another.
-
-```go
-type Change struct {
-	Key      string
-	Plural   bool
-	Kind     ChangeKind
-	Old, New Forms
-	Stale    bool  // made from a source text that has changed since the export
-	Err      error // why it's refused; public, like the Translator's other errors
-}
-type ChangeKind string // the kinds below
-type Changes []Change
-func (c Changes) Of(kind ChangeKind) Changes
-```
-
-| Kind | Meaning | Saved |
-|---|---|---|
-| `ChangeAdded` | the locale had no translation | yes |
-| `ChangeEdited` | the file's text replaces the one that was exported | yes |
-| `ChangeConfirmed` | the same text, kept for a source text that changed; it's no longer stale | yes |
-| `ChangeConflict` | someone edited the text after the export | only when named in `overwrite` |
-| `ChangeUnfinished` | the file marks it as needing work | no |
-| `ChangeRefused` | an unknown key, verbs that don't fit, missing forms | no |
-
-- **An edit made in the running app wins** over a file exported before it
-  (§1's first principle). The store already records when each edit was made,
-  and the file carries the time of the export. With no time in the file, every
-  text that would replace a different one is a conflict. Both times are in whole
-  seconds, so an edit in the same second as the export is a conflict too.
-- `overwrite` names keys instead of saying "all", so a conflict that appears
-  between the preview and the import is never overwritten unseen.
-- One bad entry doesn't stop the others. A file that can't be read, is too
-  large, or is for another language changes nothing.
-- An empty translation in a file means "not translated", in both formats. So
-  an import never deletes a translation, and a text hidden on purpose with `""`
-  (§12) stays hidden. Its `Unit` has `Hidden`, and the file a comment that says
-  so to the translator.
-- When the source text changed between export and import, the translation is
-  saved with the source text it was made from, so it's `Stale` at once.
-  Otherwise it records what `Set` would (§8.1). Only the source forms that the
-  `Unit` has are compared, because a format may not have room for all of them:
-  PO holds two.
-- A translation removed with `Reset` after the export comes back as
-  `ChangeAdded`. The preview shows it.
-
-### 14.2 The PO file
-
-Slovenian, which has four forms:
-
-```po
-msgid ""
-msgstr ""
-"Language: sl\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Plural-Forms: nplurals=4; plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 ? 2 : 3);\n"
-"X-I18n-Exported: 2026-12-26T04:00:00Z\n"
-
-#. Forms: 1, 101, 201 | 2, 102, 202 | 3, 4, 103 | 0, 5, 6, 100
-msgctxt "page.cart.books"
-msgid "%d book"
-msgid_plural "%d books"
-msgstr[0] "%d knjiga"
-msgstr[1] "%d knjigi"
-msgstr[2] "%d knjige"
-msgstr[3] "%d knjig"
-
-#, fuzzy, go-format
-#| msgid "Delivered to %s"
-msgctxt "page.order.delivered"
-msgid "Delivered to %s on %s"
-msgstr "Dostavljeno: %s"
-```
-
-- `msgctxt` is the key, `msgid` the source text, `msgstr` the translation.
-- `fuzzy` marks a translation that is stale or no longer fits, with the source
-  text it was made from. In Poedit that's "Needs work", and editing the text
-  or clearing the mark finishes it. Entries still fuzzy aren't imported.
-- **Forms are matched by the numbers they're for, not by position.** `Read`
-  runs the file's own `Plural-Forms` rule over sample numbers and compares it
-  with CLDR's, so a tool that rewrites the header with its own order still
-  imports correctly. A rule that can't be matched to the language refuses the
-  file (`ErrFilePlurals`).
-- `go-format` goes on plain texts with verbs. It isn't put on plural ones, or
-  on a translation that leaves an argument out with an index (§5.2), because
-  `msgfmt -c` refuses both. The import checks the verbs either way.
-- `Language` is written with a hyphen and read with an underscore too
-  (`ar_EG`). A file without it is refused (`ErrFileSyntax`): nothing would say
-  what its plural forms are.
-- For a regional locale such as `ar-EG`, a stale entry has no previous
-  `msgid`: its translation may be based on the `ar` text, not on English.
-
-### 14.3 The XLIFF file
+### 14.1 The XLIFF file
 
 Version 2.0's core, which every 2.x tool reads:
 
@@ -1067,33 +1104,14 @@ Version 2.0's core, which every 2.x tool reads:
   segment with no `state` and a translation counts as finished, because some
   tools fill in the translation and leave `state` out.
 
-### 14.4 Limits and safety
+### 14.2 Limits and safety
 
-- `Read` stops at `limit` bytes with `ErrFileSize`. The app passes its own
-  limit, from its settings.
-- Both readers take UTF-8 only. The XLIFF reader refuses a file with a
-  `DOCTYPE` and elements nested more than 32 deep, and never opens an address.
-- A PO file's plural rule is arithmetic on `n`, read by the package's own
-  small parser with a limit on its length and depth.
+`Read`'s limit and its errors are those of `po` (§8.7). It takes UTF-8 only,
+refuses a file with a `DOCTYPE` and elements nested more than 32 deep, and never
+opens an address.
 
-### 14.5 New errors
-
-Public, as in §8.5:
-
-| Variable | Key | Code text | Argument | Kind |
-|---|---|---|---|---|
-| `ErrFileSize` | `errors.i18n.file_size` | `the file is larger than %s` | the limit | `invalid` |
-| `ErrFileSyntax` | `errors.i18n.file_syntax` | `the file can't be read at line %d` | the line | `invalid` |
-| `ErrFileLocale` | `errors.i18n.file_locale` | `the file is for the language %s` | the file's code | `invalid` |
-| `ErrFilePlurals` | `errors.i18n.file_plurals` | `the file's plural forms don't match the language %s` | the code | `invalid` |
-
-`func FileError(line int, detail string) error` makes an `ErrFileSyntax`, for
-a format package outside this module. The other three are made by i18n and the
-two packages here.
-
-### 14.6 Not included
+### 14.3 Not included
 
 - The `labels` generator doesn't change: nothing generates counted texts
   today, and its `L10n(path)` returns a `TKer`, which a `Counted` isn't.
 - XLIFF 1.2, and 2.2's own plural module ([roadmap](roadmap.md#import-and-export)).
-- The upload page. It's the app's, as the editor is (§11).

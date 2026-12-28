@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.9.0 (2026-12-28)
+
+- **Translations as files** (interface §8.6, amendment I4).
+  `tr.Export(code, query)` gives a locale's texts as plain data, all of them,
+  only the `Untranslated` ones, or those that need a second look
+  (`NeedsReview`). `tr.Preview(code, f)` says what importing a file would do
+  and writes nothing; `tr.Import(code, f)` does it in one transaction.
+  - Each `Change` is added, edited, confirmed, a conflict, unfinished or
+    refused, with the reason. One bad entry doesn't stop the others.
+  - An edit made in the running app after the export wins over the file, unless
+    the import names its key.
+  - An import never deletes a translation.
+- **PO files** (§8.7): the new package `po` writes and reads them, with plural
+  forms, for Poedit and any other gettext tool. A text whose source changed is
+  marked fuzzy, with the text it was made from.
+- **New errors** (§8.5), all public: `ErrFileSize`, `ErrFileSyntax`,
+  `ErrFileLocale` and `ErrFilePlurals`. `FileError` makes the second for a
+  package that reads another format.
+
 ## v0.8.0 (2026-12-28)
 
 - **Texts that depend on a count** (interface §3.5 and §5.4, amendment I4).

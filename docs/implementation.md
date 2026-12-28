@@ -16,10 +16,15 @@ i18n/                    package i18n
   translator.go          Translator, New, options, Load
   store.go               bucket layout, record encoding, schema version
   resolve.go             T's resolution order, context helpers (WithContext, Code, Codes, T)
+  files.go               Export, Preview, Import and their types
   editor.go              Set, Reset, Search, Orphans, Prune, locale management
   http.go                Middleware, Cookie, SetCookie, ClearCookie
   internal/storepb/      i18n_records.proto and its generated Go code
   internal/plural/       CLDR's plural rules: the generated table, its generator (gen/) and its source (cldr/)
+  internal/verbs/        reads a text's formatting verbs as fmt does (§5)
+  internal/langtag/      BCP 47 codes (§8)
+  internal/fileerr/      lets po return the core's public errors
+po/                      reads and writes gettext PO files
 i18nschema/              the cfgx schema fragment (its own module, ADR 0002)
 i18ntest/                New and Context for tests
 examples/basic/          a net/http app wired with cfgx, run by the e2e tests (its own module)
@@ -207,7 +212,7 @@ it doesn't fail on it.
 
 ## 5. The fit check
 
-`format.go` parses a format string the way `fmt` does:
+`internal/verbs` parses a format string the way `fmt` does:
 
 - `%%` is a literal and uses no argument.
 - Flags (`+-# 0`), then the width: an optional `[n]` followed by `*`, or
@@ -296,6 +301,13 @@ scale.
   are collected.
 - **`Orphans`** lists orphaned catalog keys. **`Prune`** deletes them from the
   catalog and from every `t:`, `p:` and `b:` bucket in one `Update`.
+- **`Export`** is a `Search`, turned into units. It takes the time before it
+  reads, so an edit made meanwhile is newer than the file.
+- **`Preview`** and **`Import`** run the same code (`importTx`), in a `View` and
+  in an `Update`, so a preview can't say anything else than the import does.
+  `planTx` decides what happens to one text: the time of an edit comes from its
+  `Base` record, and one without a record counts as edited since. Times are
+  whole seconds, so the second of the export counts as after it.
 - **Locale operations** canonicalize the code first, then act as §2.1
   describes. `Locales` walks `locales`, which bbolt keeps in byte order.
 
@@ -347,7 +359,10 @@ SameSite: Lax}`. `ClearCookie` writes the same name with `MaxAge: -1`.
 - `FuzzFitForms`: whatever `Load` accepts as a plural source text and
   `SetForms` as its translation formats cleanly for every form, and a form that
   several numbers share shows which one it is.
-- Every language CLDR lists, with its own sample numbers.
+- Every language CLDR lists, with its own sample numbers, and once more through
+  a PO file.
+- `po`'s `FuzzRead` and `FuzzRule`; `msgfmt -c` checks its files where gettext
+  is installed.
 - Edge cases from the interface:
   - an empty override, with and without `args`, and removed by `Reset`;
   - the orphan lifecycle: rollback, `Orphans`, `Prune` deleting from every

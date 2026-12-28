@@ -160,9 +160,31 @@ An admin page is built on a few calls:
 - `SetOffered(code, false)` holds a new language back while it's being
   translated: staff see and edit it, and visitors don't get it. A language
   picker lists `Offered()`.
+- `Export`, `Preview` and `Import` move a locale's texts through a file, for a
+  translator who works in Poedit or another tool (below).
 - `Orphans` and `Prune` clean up keys the code no longer has.
 
 Who may edit, and the page itself, are up to the app.
+
+### Files for translators
+
+```go
+import "github.com/epistemer/i18n/po"
+
+// Download: the texts nobody has translated yet.
+f, err := tr.Export("sl", i18n.Query{Match: i18n.Untranslated})
+err = po.Write(w, f)
+
+// Upload: show what would change, then save it.
+f, err := po.Read(r, maxBytes)
+changes, err := tr.Preview("sl", f)
+changes, err = tr.Import("sl", f)
+```
+
+A text that someone edited in the running app after the export keeps that edit:
+it's listed as a conflict, and the import overwrites it only when it's told its
+key. An entry that doesn't fit is refused with its reason, and the others are
+saved.
 
 ## With cfgx
 
@@ -221,7 +243,7 @@ gives a loaded Translator on a temporary store, and
 - [docs/interface.md](docs/interface.md): the full API contract.
 - [docs/implementation.md](docs/implementation.md): how it's built.
 - [docs/roadmap.md](docs/roadmap.md): what's next, including ideas left out
-  of v1 (import and export, locale-aware formatting).
+  of v1 (XLIFF files, locale-aware formatting).
 - [CHANGELOG.md](CHANGELOG.md).
 
 Part of the neozp framework, alongside cfgx. License: [MIT](LICENSE). The plural

@@ -1,6 +1,6 @@
-# i18n v0.8.0 reference
+# i18n v0.9.0 reference
 
-What v0.6.0, v0.7.0 and v0.8.0 added is marked so.
+What v0.6.0 and later added is marked so.
 
 `go doc github.com/epistemer/i18n <Name>` has the authoritative text. Package
 `i18n` unless noted.
@@ -128,10 +128,49 @@ type Entry struct {
 }
 ```
 
+## Files (v0.9.0)
+
+| Identifier | Signature | Errors and notes |
+|---|---|---|
+| `(*Translator).Export` | `(code string, q Query) (Translations, error)` | `ErrInvalidCode`, `ErrUnknownLocale`. For the source locale: the code's text beside the deployment's edits |
+| `(*Translator).Preview` | `(code string, f Translations) (Changes, error)` | Those and `ErrFileLocale`. Writes nothing |
+| `(*Translator).Import` | `(code string, f Translations, overwrite ...string) (Changes, error)` | The same. One transaction |
+| `Untranslated`, `NeedsReview` | `func(e Entry) bool` | For `Query.Match`: no override; `Stale` or `Misfit` |
+| `Changes.Of` | `(kind ChangeKind) Changes` | |
+| `FileError` | `func FileError(line int, detail string) error` | An `ErrFileSyntax`, for a format of your own |
+| `po.Write` | `func Write(w io.Writer, f i18n.Translations) error` | |
+| `po.Read` | `func Read(r io.Reader, limit int64) (i18n.Translations, error)` | 0 is 16 MiB. `ErrFileSize`, `ErrFileSyntax`, `ErrFilePlurals` |
+
+```go
+type Translations struct {
+	Source, Locale string
+	Exported       time.Time // zero when a file doesn't say
+	Units          []Unit
+}
+type Unit struct {
+	Key       string
+	Plural    bool
+	Source    Forms // what the source locale shows; a plain text is in Other
+	Previous  Forms // the source text a stale translation was made from
+	Text      Forms // empty when there is none
+	NeedsWork bool
+	Hidden    bool // empty on purpose
+}
+type Change struct {
+	Key      string
+	Plural   bool
+	Kind     ChangeKind // ChangeAdded, ChangeEdited, ChangeConfirmed: saved; ChangeConflict, ChangeUnfinished, ChangeRefused: not
+	Old, New Forms
+	Stale    bool  // made from a source text that changed since the export
+	Err      error // why it's refused; public
+}
+```
+
 ## Errors
 
 `ErrInvalidCode`, `ErrUnknownLocale`, `ErrLocaleExists`, `ErrSourceLocale`,
-`ErrUnknownKey`, `ErrFormat`, `ErrDefaultLocale` (v0.6.0), and `ErrForms` (v0.8.0). Returned
+`ErrUnknownKey`, `ErrFormat`, `ErrDefaultLocale` (v0.6.0), `ErrForms` (v0.8.0), and `ErrFileSize`, `ErrFileSyntax`, `ErrFileLocale` and
+`ErrFilePlurals` (v0.9.0). Returned
 errors wrap them with details, so compare with `errors.Is`.
 
 Since v0.4.0 every returned error is public (interface §8.5). It
@@ -152,6 +191,10 @@ kind `not_found`, with no argument.
 | `ErrUnknownKey` | `errors.i18n.unknown_key` | `there's no text with the key %s` | `not_found` |
 | `ErrFormat` | `errors.i18n.format` | `the translation's placeholders must match the original's: %s` (the code text's verbs) | `invalid` |
 | `ErrForms` (v0.8.0) | `errors.i18n.forms` | `this text needs these plural forms: %s` | `invalid` |
+| `ErrFileSize` (v0.9.0) | `errors.i18n.file_size` | `the file is larger than %s` | `invalid` |
+| `ErrFileSyntax` (v0.9.0) | `errors.i18n.file_syntax` | `the file can't be read at line %d` | `invalid` |
+| `ErrFileLocale` (v0.9.0) | `errors.i18n.file_locale` | `the file is for the language %s` | `invalid` |
+| `ErrFilePlurals` (v0.9.0) | `errors.i18n.file_plurals` | `the file's plural forms don't match the language %s` | `invalid` |
 
 ## Tests (`i18ntest`)
 
