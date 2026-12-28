@@ -4,34 +4,37 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
-## 2026-12-28: the third look at M7.3, by Gemini
+## 2026-12-28: the third and fourth looks at M7.3, by Gemini
 
-Nothing here was released. Four faults were real and are mended:
+Nothing here was released. Ten faults were real and are mended:
 
-- **Typed verbs again, three times:** `%-d`, `% d`, `%D` and `%[2d` were shown to
-  people; `%[02]d` and `%02d` beside `%*d` printed one argument in another's
-  place. *How it got in:* `Read` still worked out what a typed verb could be meant
-  for: by its letter, by whether `fmt` reads it. Every guess had its own hole, and
-  each mend closed one. There's no guess any more: a typed verb is one only when
-  it's written as the source has it, or that with its index. All else that looks
-  like a verb, by one function that doesn't ask `fmt`, needs work. A width that a
-  translator typed therefore needs a look now, where it was taken before. *Why
-  nothing caught it:* the random test compared only what was accepted, and typed
-  the mistakes somebody had thought of. It now demands that every text with a verb
-  the source hasn't needs work, with 28 kinds of them, and fails at once on the
-  code of the second look.
-- **Memory: 170 times the size of a file** of nothing but `%s`. The same shape in
-  a placeholder took nearly as much. Placeholders with more than 1,000 percent
-  signs in one unit aren't taken apart now, and a typed verb costs something only
-  where a placeholder is gone. A file of 16 MB takes at most 250 MB and a second.
-  *Why nothing caught it:* the test with large texts looked at the time only.
-  `TestRead_Memory` holds the factor.
-- **Found by reading the rule against itself, before the next look:** `%1$s`, as
-  other languages write it; a verb with a direction mark or a tool's mark in it;
-  `%%` typed for a percent sign; a placeholder that shows another argument's
-  index; one that nobody knows and that says nothing.
-- **Later points taken along:** an id that stands twice in a source, and a tool's
-  own placeholder that stands twice in a translation, need work.
+- **Typed verbs, eight of the ten:** `%-d`, `%D`, `%[2d` and `% .2fkg` were shown to
+  people, and so was a `%%d` in a placeholder; `%[02]d`, `%02d` beside `%*d`, and
+  `%s` after a verb with an index printed one argument in another's place. *How
+  they got in:* `Read` worked out what a typed verb could be meant for: by its
+  letter, by whether `fmt` reads it, by what the source's text has. Every guess had
+  its own hole, and each mend closed one. Now `Read` guesses nothing. A typed verb is
+  one when it's written as the source has it, or that with its index. Then one
+  question is asked of the finished text, as people will see it: does anything in
+  it look like a verb? It doesn't matter how that got there, typed, in a
+  placeholder, or in two pieces. *Why nothing caught it:* the random test compared
+  only what was accepted, and typed the mistakes somebody had thought of; and the
+  fuzz test excused every text that shows a verb. The random test now demands that
+  every text with a verb that the source hasn't needs work, with 48 kinds of them.
+- **Untouched files:** a translation that shows people a verb ("write %%d") could
+  come back with an argument in its place. `Write` makes a placeholder of what
+  looks like a verb now, and `FuzzTranslation` excuses nothing any more. The first
+  try made one of the percent sign alone. Poedit puts a placeholder wherever its
+  text stands, so it took every percent sign of the text for it: seen by editing
+  such a text in Poedit, before the push.
+- **Memory and time:** a file of nothing but `%s` took 170 times its size, and
+  minutes when a thousand placeholders were typed before them. A 16 MB file of
+  the worst shapes found takes 0.7 GB and 3 seconds. *Why nothing caught it:* the
+  test with large texts looked at the time only, and had each shape alone.
+- **Found by reading the rule against itself:** `%1$s`, as other languages write
+  it; a verb with a direction mark or a tool's mark in it; `%%` typed for a
+  percent sign; a placeholder that shows another argument's index, or nothing;
+  and ids that stand twice.
 
 ## 2026-12-28: the second look at the mends, by Gemini
 

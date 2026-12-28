@@ -1024,16 +1024,23 @@ Version 2.0's core, which every 2.x tool reads:
   writes the explicit indexes (`%[2]d`) that `fmt` needs. A `%%` is shown as
   the `%` it prints and read back as `%%`; a `%` in a text without verbs stays
   as it is.
+- What would look like a verb and is text ("write %%d") is a placeholder too,
+  shown as `fmt` has it (`%%d`), so nobody takes it for one and it comes back as
+  it was.
 - A verb that was typed as text is read as a placeholder only when it's written
   as the source has it (`%5.2f`), or that with its index (`%5.2[3]f`), and the
   placeholder it stands for is gone. In a plural unit, `%d` is the count, also
-  when the source leaves it out ("One book"). The unit needs work for anything
-  else that looks like a verb, whether `fmt` can read it or not (`%x`, `%05d`,
-  `%[2d`, `%1$s`), and where more than one argument may be meant. A percent sign
-  after a number ("50% off") or before a space and a word ("in % of") doesn't
-  look like a verb, nor does one that the source's text has too.
-- A unit whose placeholders hold more than 1,000 percent signs needs work, and
-  isn't taken apart.
+  when the source leaves it out ("One book"). Without an index it isn't read
+  where the source or the target has a verb with one: `fmt` counts on from there.
+- The unit needs work when the text, as people will see it, shows something like
+  a verb, whether `fmt` can read it or not (`%x`, `%05d`, `%[2d`, `%1$s`); when a
+  typed verb may stand for more than one argument; and when a placeholder isn't
+  one of the source's and doesn't say what it stands for. A percent sign isn't
+  taken for a verb after a number and before a space ("50% off"), before a word
+  that a space parts from it ("in % of"), or between a number and a word
+  ("100%er", "5%-ige").
+- A unit with more than 10,000 placeholders and percent signs in them needs work,
+  and isn't taken apart.
 - A translation may print an argument more often than the source does. That
   placeholder shows its index (`disp="%[2]s"`), so it can be moved too.
 - A stale unit has a note with the source text it was made from.
