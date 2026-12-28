@@ -235,11 +235,9 @@ func (b *writer) source(s segment) []code {
 	}
 	var codes []code
 	signs := 0
-	parts := verbs.Split(s.source)
-	found := looksLikeVerbs(parts, s.source)
-	for i, p := range parts {
+	for _, p := range verbs.Split(s.source) {
 		if p.Args == nil {
-			b.text(p.Text, found[i], &signs)
+			b.text(p.Text, &signs)
 			continue
 		}
 		c := code{id: strconv.Itoa(len(codes) + 1), what: key(p)}
@@ -257,11 +255,9 @@ func (b *writer) target(s segment, codes []code) {
 		return
 	}
 	extra, signs := 0, 0
-	parts := verbs.Split(s.target)
-	found := looksLikeVerbs(parts, s.source)
-	for i, p := range parts {
+	for _, p := range verbs.Split(s.target) {
 		if p.Args == nil {
-			b.text(p.Text, found[i], &signs)
+			b.text(p.Text, &signs)
 			continue
 		}
 		k := slices.IndexFunc(codes, func(c code) bool { return !c.used && c.what == key(p) })
@@ -280,58 +276,18 @@ func (b *writer) target(s segment, codes []code) {
 	}
 }
 
-// looksLikeVerbs finds what people, and Read, would take for a verb in the texts
-// of a format. For each part that is a text it gives, for each percent sign in
-// it, how many bytes after the sign belong to it, or -1 for a plain sign.
-func looksLikeVerbs(parts []verbs.Part, source string) [][]int {
-	var own []string // a "100%sure" is one where the source has "%s"
-	for _, p := range verbs.Split(source) {
-		if p.Args != nil {
-			own = append(own, p.Text, p.Indexed())
-		}
-	}
-	var all strings.Builder
-	for _, p := range parts {
-		all.WriteString(shown(p))
-	}
-	text, at, found := all.String(), 0, make([][]int, len(parts))
-	for i, p := range parts {
-		end := at + len(shown(p))
-		for k := at; k < end && p.Args == nil; k++ {
-			if text[k] != '%' {
-				continue
-			}
-			n := -1
-			if verb, percent := verbLike(text, k); verb == "%%" {
-				n = 0
-			} else if verb != "" && !percent || slices.Contains(own, verb) {
-				n = min(len(verb), end-k) - 1
-			}
-			found[i] = append(found[i], n)
-		}
-		at = end
-	}
-	return found
-}
-
-// text writes the text between two verbs. What would look like a verb is a
-// placeholder too, written as fmt has it ("%%d"), so that nobody takes it for one.
-// A tool may put a placeholder wherever its text stands, so "%" alone won't do.
-func (b *writer) text(s string, found []int, signs *int) {
-	s = strings.ReplaceAll(s, "%%", "%")
-	for _, n := range found {
-		before, after, _ := strings.Cut(s, "%")
-		b.escape(before, true)
-		if n < 0 {
-			b.raw("%")
-		} else {
+// text writes the text between two verbs. Each percent sign in it is a
+// placeholder as well, so that one in the text of a target was typed there. It's
+// shown as fmt writes it: "%" alone won't do, because a tool may put a
+// placeholder wherever its text stands, and that is in each verb too.
+func (b *writer) text(s string, signs *int) {
+	for i, text := range strings.Split(s, "%%") {
+		if i > 0 {
 			*signs++
-			b.placeholder("p"+strconv.Itoa(*signs), "%%"+after[:n], "%%"+after[:n])
-			after = after[n:]
+			b.placeholder("p"+strconv.Itoa(*signs), "%%", "%%")
 		}
-		s = after
+		b.escape(text, true)
 	}
-	b.escape(s, true)
 }
 
 func (b *writer) placeholder(id, text, shown string) {

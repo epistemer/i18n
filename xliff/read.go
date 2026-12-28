@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/epistemer/i18n"
@@ -367,7 +366,7 @@ func (p *reader) unit(counted bool) (unitText, error) {
 		out.target = join(target, false)
 	} else {
 		var sure bool
-		out.target, sure = translation(source, target, counted)
+		out.target, sure = translation(source, target)
 		finished = finished && sure
 	}
 	out.needsWork = !finished
@@ -416,23 +415,6 @@ func join(pieces []piece, format bool) string {
 	return b.String()
 }
 
-// merged puts the texts together that only a tool's marks part, so that a verb
-// with a mark in it is seen.
-func merged(pieces []piece) (out []piece) {
-	for len(pieces) > 0 {
-		n := slices.IndexFunc(pieces, func(x piece) bool { return x.isCode })
-		switch n {
-		case 0:
-			out, pieces = append(out, pieces[0]), pieces[1:]
-			continue
-		case -1:
-			n = len(pieces)
-		}
-		out, pieces = append(out, piece{text: join(pieces[:n], false)}), pieces[n:]
-	}
-	return out
-}
-
 // most is how many placeholders, and percent signs in them, a unit may have. No
 // text that is written for people has as many, and to take one apart takes a
 // hundred times its size.
@@ -453,37 +435,28 @@ func tooMany(pieces []piece) bool {
 // would read the text otherwise, because placeholders moved or one is gone, the
 // verbs get explicit indexes.
 //
-// It gives false when a person has to look: when a placeholder or a typed verb
-// isn't one of the source's, and when the text, as people will see it, shows
-// something like a verb.
-func translation(source, target []piece, counted bool) (string, bool) {
+// It gives false when a person has to look. Write makes a placeholder of every
+// verb and every percent sign, so one that stands in the target as text was
+// typed. Whether it's meant for a verb isn't guessed: it needs a look.
+func translation(source, target []piece) (string, bool) {
 	if tooMany(source) || tooMany(target) {
 		return join(target, true), false
 	}
-	source, target = merged(source), merged(target)
 	codes, sure := placeholders(source)
-	target, certain := codes.typed(target, counted)
-	sure = sure && certain
-
-	var plain, indexed, seen strings.Builder
+	var plain, indexed strings.Builder
 	var want [][]int
 	for _, x := range target {
 		if !x.isCode {
 			text := strings.ReplaceAll(x.text, "%", "%%")
 			plain.WriteString(text)
 			indexed.WriteString(text)
-			seen.WriteString(x.text)
+			sure = sure && !strings.Contains(text, "%")
 			continue
 		}
-		parts, certain := codes.meaning(x, counted)
+		parts, certain := codes.meaning(x)
 		sure = sure && certain
 		for _, p := range parts {
 			plain.WriteString(p.Text)
-			if isText(p) {
-				seen.WriteString("\ufffc")
-			} else {
-				seen.WriteString(shown(p))
-			}
 			if p.Args == nil {
 				indexed.WriteString(p.Text)
 				continue
@@ -492,18 +465,10 @@ func translation(source, target []piece, counted bool) (string, bool) {
 			want = append(want, p.Args)
 		}
 	}
-	if s := seen.String(); sure {
-		for i := range len(s) {
-			if s[i] == '%' {
-				verb, plain := verbLike(s, i)
-				sure = sure && (verb == "" || plain)
-			}
-		}
-	}
 	if len(want) == 0 || means(plain.String(), want, codes.args) {
 		return plain.String(), sure
 	}
-	return indexed.String(), sure && means(indexed.String(), want, nil)
+	return indexed.String(), sure
 }
 
 // means reports whether fmt gives the directives of text the arguments in want,
@@ -537,19 +502,18 @@ func means(text string, want [][]int, all map[int]bool) bool {
 
 // codes is what the placeholders of a source text stand for.
 type codes struct {
-	order   []string                // their ids, as they stand
-	parts   map[string][]verbs.Part // by id: the verbs, with their arguments, and what's around them
-	args    map[int]bool            // all the arguments
-	next    int                     // the argument after the last
-	indexed bool                    // a verb is written with an index
-	given   map[string]bool         // the ids that a placeholder without its text was read by
+	texts map[string]string       // by id: the text as it stands
+	parts map[string][]verbs.Part // by id: the verbs, with their arguments, and what's around them
+	args  map[int]bool            // all the arguments
+	next  int                     // the argument after the last
+	given map[string]bool         // the ids that a placeholder without its text was read by
 }
 
 // placeholders reads the placeholders of a source text. One that isn't a verb
 // is a tool's own. It gives false when the verbs in the placeholders aren't
 // those of the whole text.
 func placeholders(source []piece) (*codes, bool) {
-	c := &codes{parts: map[string][]verbs.Part{}, args: map[int]bool{}, given: map[string]bool{}}
+	c := &codes{texts: map[string]string{}, parts: map[string][]verbs.Part{}, args: map[int]bool{}, given: map[string]bool{}}
 	whole := slices.DeleteFunc(verbs.Split(join(source, true)), func(p verbs.Part) bool { return p.Args == nil })
 	sure := true
 	for _, x := range source {
@@ -566,7 +530,6 @@ func placeholders(source []piece) (*codes, bool) {
 				return &codes{}, false
 			}
 			parts[i], whole = whole[0], whole[1:]
-			c.indexed = c.indexed || strings.Contains(p.Text, "[")
 			for _, a := range parts[i].Args {
 				c.args[a] = true
 				c.next = max(c.next, a+1)
@@ -575,187 +538,30 @@ func placeholders(source []piece) (*codes, bool) {
 		if _, twice := c.parts[x.id]; twice || x.id == "" {
 			return &codes{}, false
 		}
-		c.order = append(c.order, x.id)
-		c.parts[x.id] = parts
-	}
-	if len(whole) > 0 { // one verb in two placeholders
-		return &codes{}, false
+		c.texts[x.id], c.parts[x.id] = x.text, parts
 	}
 	return c, sure
 }
 
-// isText reports whether a part of a placeholder is written to be shown, as Write
-// does with what would look like a verb ("%%d").
-func isText(p verbs.Part) bool {
-	rest, ok := strings.CutPrefix(p.Text, "%%")
-	return ok && p.Args == nil && !strings.Contains(rest, "%")
-}
-
-// halfVerb reports whether a text in a placeholder has a percent sign that says
-// neither that it's shown nor what it stands for.
-func halfVerb(p verbs.Part) bool { return !isText(p) && strings.Contains(p.Text, "%") }
+// halfVerb reports whether a text in a placeholder has a percent sign that is
+// neither a verb nor the whole placeholder, as Write makes them.
+func halfVerb(p verbs.Part) bool { return p.Text != "%%" && strings.Contains(p.Text, "%") }
 
 // explicit reports whether a directive writes the index of each argument.
 func explicit(p verbs.Part) bool { return p.Text == p.Indexed() }
-
-// typed finds the verbs that someone typed in a target as text, and makes them
-// placeholders. It doesn't guess: a verb is one only when it's written as the
-// source has it ("%5.2f"), or that with its index ("%5.2[3]f"), and the target
-// lacks its placeholder. What it leaves is for translation to judge.
-//
-// It gives false where a typed verb may stand for more than one argument, and
-// where it may be a plain percent sign ("100%sure").
-func (c *codes) typed(target []piece, counted bool) (out []piece, certain bool) {
-	has, indexes := map[string]bool{}, c.indexed
-	lacksCount := counted && !c.args[0] // "One book" leaves it out, and a translation may not
-	for _, x := range target {
-		if !x.isCode {
-			continue
-		}
-		has[x.id] = true
-		indexes = indexes || strings.Contains(x.text, "[")
-		if _, known := c.parts[x.id]; !known && isCount(x.text) {
-			lacksCount = false
-		}
-	}
-	plain, withIndex := map[string][]string{}, map[string][]string{} // the ids of the missing ones, by what they're written as
-	for _, id := range c.order {
-		if parts := c.parts[id]; !has[id] && len(parts) == 1 && parts[0].Args != nil {
-			withIndex[parts[0].Indexed()] = append(withIndex[parts[0].Indexed()], id)
-			plain[parts[0].Text] = append(plain[parts[0].Text], id)
-		}
-	}
-	first := func(from map[string][]string, verb string) (string, bool) {
-		for ids := from[verb]; len(ids) > 0; ids = ids[1:] {
-			if from[verb] = ids; !has[ids[0]] {
-				return ids[0], true
-			}
-		}
-		delete(from, verb)
-		return "", false
-	}
-	certain = true
-	plains := map[string]bool{}
-	for _, x := range target {
-		if x.isCode {
-			out = append(out, x)
-			continue
-		}
-		start := 0
-		for i := range len(x.text) {
-			if x.text[i] != '%' {
-				continue
-			}
-			verb, percent := verbLike(x.text, i)
-			code := piece{text: verb, isCode: true}
-			var byIndex, byText bool
-			if code.id, byIndex = first(withIndex, verb); !byIndex {
-				code.id, byText = first(plain, verb)
-			}
-			count := lacksCount && isCount(verb)
-			if !byIndex && !byText && !count {
-				continue
-			}
-			if percent {
-				certain = false
-				continue
-			}
-			if byIndex || byText {
-				has[code.id] = true
-			} else {
-				lacksCount = false
-			}
-			if strings.Contains(verb, "[") {
-				indexes = true
-			} else {
-				plains[verb] = true
-			}
-			if i > start {
-				out = append(out, piece{text: x.text[start:i]})
-			}
-			out = append(out, code)
-			start = i + len(verb)
-		}
-		out = append(out, piece{text: x.text[start:]})
-	}
-	for verb := range plains {
-		// After a verb with an index, one without means the argument after it to
-		// fmt. And of two alike, which one was left out?
-		_, another := first(plain, verb)
-		certain = certain && !indexes && !another
-	}
-	return out, certain
-}
-
-func isCount(verb string) bool { return verb == "%d" || verb == "%[1]d" }
-
-// shown returns a part of a format as people will see it. In the place of a
-// number it has a digit, and in that of any other argument a character that is
-// neither a letter nor a digit.
-func shown(p verbs.Part) string {
-	switch {
-	case p.Args == nil:
-		return strings.ReplaceAll(p.Text, "%%", "%")
-	case strings.HasSuffix(p.Text, "d"), strings.HasSuffix(p.Text, "f"):
-		return "0"
-	}
-	return "\ufffc"
-}
-
-// verbLike returns what looks like a verb at s[i:], where a percent sign
-// stands, whether fmt can read it or not ("%[2d", or "%1$s" as other languages
-// have it). It returns "" where nothing does, and says when it's more likely a
-// percent sign:
-//
-//   - after a number, and before a space: "50% off", "5 % o 6 %"
-//   - before a word that a space parts from it: "in % des Preises", "%50 indirim"
-//   - between a number and a word: "100%er", "5%-ige"
-func verbLike(s string, i int) (verb string, percent bool) {
-	const longest = 40 // more than anyone writes, so that reading a text takes time by its size
-	begin := i + 1
-	if strings.HasPrefix(s[begin:], "%") { // how fmt writes a percent sign
-		return "%%", false
-	}
-	end, index := begin, false
-	var next rune
-	var size int
-	for before := rune(0); ; before = next {
-		next, size = utf8.DecodeRuneInString(s[end:])
-		if size == 0 || !strings.ContainsRune("+-# 0123456789.*[]$", next) && !unicode.Is(unicode.Cf, next) { // or a mark for the direction
-			break
-		}
-		index = index || next == '[' || next == '$' && unicode.IsDigit(before)
-		if end += size; end-i > longest {
-			return s[i:end], false
-		}
-	}
-	if !unicode.IsLetter(next) {
-		size = 0
-	}
-	verb, flags := s[i:end+size], s[begin:end]
-	switch {
-	case index: // nobody writes "%[2]" for people
-		return verb, false
-	case size == 0:
-		return "", false
-	}
-	before, _ := utf8.DecodeLastRuneInString(s[:i])
-	spaced, _ := utf8.DecodeLastRuneInString(strings.TrimRight(s[max(0, i-longest):i], " \u00a0\u202f"))
-	after, _ := utf8.DecodeRuneInString(s[end+size:])
-	word := unicode.IsLetter(after)
-	return verb, unicode.IsDigit(spaced) && flags != "" && strings.Trim(flags, " ") == "" ||
-		word && strings.HasSuffix(flags, " ") ||
-		word && unicode.IsDigit(before) && (flags == "" || flags == "-")
-}
 
 // meaning reads a placeholder of the target. It gives false where a person has
 // to look: for one that the source hasn't and that doesn't say what it stands
 // for, one that shows another verb than the source's, and one that stands there
 // again with nothing but its id, which it does in no valid file: taken for the
 // text of the source each time, a small file would make a huge text.
-func (c *codes) meaning(x piece, counted bool) ([]verbs.Part, bool) {
+func (c *codes) meaning(x piece) ([]verbs.Part, bool) {
 	inSource, known := c.parts[x.id]
-	if known && !strings.Contains(x.text, "%") && x.text != textOf(inSource) { // a tool that keeps only the ids
+	switch {
+	case !known:
+	case x.text == c.texts[x.id]:
+		return inSource, true
+	case !strings.Contains(x.text, "%"): // a tool that keeps only the ids
 		if c.given[x.id] {
 			return nil, false
 		}
@@ -763,9 +569,6 @@ func (c *codes) meaning(x piece, counted bool) ([]verbs.Part, bool) {
 		return inSource, true
 	}
 	parts, disp := verbs.Split(x.text), verbs.Split(x.disp)
-	if known && x.text == textOf(inSource) {
-		return inSource, true
-	}
 	certain := x.text != "" // one that says nothing may be meant for a verb
 	for i := range parts {
 		p := &parts[i]
@@ -786,8 +589,6 @@ func (c *codes) meaning(x piece, counted bool) ([]verbs.Part, bool) {
 			p.Args = inSource[i].Args
 		case known: // of another shape: see below
 		case says:
-		case counted && !c.args[0] && isCount(p.Text):
-			p.Args = []int{0} // "One book" leaves the count out, and this doesn't
 		default:
 			// Nothing says which. The argument after the last isn't there, so
 			// the check of the translation refuses it.
@@ -799,14 +600,6 @@ func (c *codes) meaning(x piece, counted bool) ([]verbs.Part, bool) {
 	}
 	same := slices.EqualFunc(parts, inSource, func(x, y verbs.Part) bool { return len(x.Args) == len(y.Args) })
 	return parts, certain && (!known || same)
-}
-
-func textOf(parts []verbs.Part) string {
-	var b strings.Builder
-	for _, p := range parts {
-		b.WriteString(p.Text)
-	}
-	return b.String()
 }
 
 func last(s string) rune {

@@ -1021,24 +1021,13 @@ Version 2.0's core, which every 2.x tool reads:
   French `one` is 0 and 1, so it's never made from "One book".
 - Verbs are placeholders (`<ph>`), so a translation tool can move them but not
   break them. When a translator changes their order or leaves one out, `Read`
-  writes the explicit indexes (`%[2]d`) that `fmt` needs. A `%%` is shown as
-  the `%` it prints and read back as `%%`; a `%` in a text without verbs stays
-  as it is.
-- What would look like a verb and is text ("write %%d") is a placeholder too,
-  shown as `fmt` has it (`%%d`), so nobody takes it for one and it comes back as
-  it was.
-- A verb that was typed as text is read as a placeholder only when it's written
-  as the source has it (`%5.2f`), or that with its index (`%5.2[3]f`), and the
-  placeholder it stands for is gone. In a plural unit, `%d` is the count, also
-  when the source leaves it out ("One book"). Without an index it isn't read
-  where the source or the target has a verb with one: `fmt` counts on from there.
-- The unit needs work when the text, as people will see it, shows something like
-  a verb, whether `fmt` can read it or not (`%x`, `%05d`, `%[2d`, `%1$s`); when a
-  typed verb may stand for more than one argument; and when a placeholder isn't
-  one of the source's and doesn't say what it stands for. A percent sign isn't
-  taken for a verb after a number and before a space ("50% off"), before a word
-  that a space parts from it ("in % of"), or between a number and a word
-  ("100%er", "5%-ige").
+  writes the explicit indexes (`%[2]d`) that `fmt` needs.
+- In a text with verbs, and in a plural one, each `%%` is a placeholder too,
+  shown as `%%`. So a percent sign that stands in the text of a translation was
+  typed, and the unit needs work, whatever follows it: `Read` doesn't guess
+  whether "%d" or "50%discount" is meant for a verb. The unit needs work as well
+  when a placeholder isn't one of the source's and doesn't say which argument it
+  stands for. A `%` in a text without verbs stays as it is.
 - A unit with more than 10,000 placeholders and percent signs in them needs work,
   and isn't taken apart.
 - A translation may print an argument more often than the source does. That

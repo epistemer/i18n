@@ -291,7 +291,8 @@ changes, err = tr.Import("sl", f, keys...) // keys: the conflicts where the file
 - `xliff.Write` and `xliff.Read` (v0.10.0) are the same two calls for XLIFF 2.0
   (`application/xliff+xml`, sl.xlf), which agencies ask for. Offer PO to someone
   who translates in Poedit. In an XLIFF file a verb is a placeholder the
-  translator can move; `Read` writes the `%[2]d` that needs.
+  translator can move; `Read` writes the `%[2]d` that needs. In a text with verbs
+  each percent sign is one too, and a typed one makes the entry unfinished.
 - An empty translation means "not translated": an import never deletes a text or
   hides one. Do that with `Reset` and `Set`.
 - `Read` and `Preview` fail for the whole file with `ErrFileSize`,

@@ -4,37 +4,32 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
-## 2026-12-28: the third and fourth looks at M7.3, by Gemini
+## 2026-12-28: the third, fourth and fifth looks at M7.3, by Gemini
 
-Nothing here was released. Ten faults were real and are mended:
+Nothing here was released. Fifteen faults were real and are mended:
 
-- **Typed verbs, eight of the ten:** `%-d`, `%D`, `%[2d` and `% .2fkg` were shown to
-  people, and so was a `%%d` in a placeholder; `%[02]d`, `%02d` beside `%*d`, and
-  `%s` after a verb with an index printed one argument in another's place. *How
-  they got in:* `Read` worked out what a typed verb could be meant for: by its
-  letter, by whether `fmt` reads it, by what the source's text has. Every guess had
-  its own hole, and each mend closed one. Now `Read` guesses nothing. A typed verb is
-  one when it's written as the source has it, or that with its index. Then one
-  question is asked of the finished text, as people will see it: does anything in
-  it look like a verb? It doesn't matter how that got there, typed, in a
-  placeholder, or in two pieces. *Why nothing caught it:* the random test compared
-  only what was accepted, and typed the mistakes somebody had thought of; and the
-  fuzz test excused every text that shows a verb. The random test now demands that
-  every text with a verb that the source hasn't needs work, with 48 kinds of them.
-- **Untouched files:** a translation that shows people a verb ("write %%d") could
-  come back with an argument in its place. `Write` makes a placeholder of what
-  looks like a verb now, and `FuzzTranslation` excuses nothing any more. The first
-  try made one of the percent sign alone. Poedit puts a placeholder wherever its
-  text stands, so it took every percent sign of the text for it: seen by editing
-  such a text in Poedit, before the push.
-- **Memory and time:** a file of nothing but `%s` took 170 times its size, and
-  minutes when a thousand placeholders were typed before them. A 16 MB file of
-  the worst shapes found takes 0.7 GB and 3 seconds. *Why nothing caught it:* the
-  test with large texts looked at the time only, and had each shape alone.
-- **Found by reading the rule against itself:** `%1$s`, as other languages write
-  it; a verb with a direction mark or a tool's mark in it; `%%` typed for a
-  percent sign; a placeholder that shows another argument's index, or nothing;
-  and ids that stand twice.
+- **Typed verbs, ten of the fifteen:** `%-d`, `%[2d` and `%* items` were shown to
+  people; `%02d` beside `%*d`, `%s` after a verb with an index, and "%discount" after
+  a number printed an argument where none belongs; and two texts that nobody had
+  touched came back marked. *How they got in:* `Read` tried to tell a typed verb
+  from a percent sign. Five times it got a better rule for that, and each had its
+  own holes, because the text alone doesn't say it. Now `Read` doesn't ask. `Write`
+  makes a placeholder of each percent sign, as it does of each verb, so one in the
+  text was typed, and a person looks. Some 230 lines of code went. *What it costs:* a
+  translator who types "50%" in a text that has verbs gets it marked, and uses the
+  source's placeholder, or saves it on the page of that text. *Why nothing caught it:* the tests held
+  the mistakes somebody had thought of, and the fuzz test excused every text that
+  shows a verb. It excuses nothing now, and any typed percent sign fails
+  `TestRead_TypedPercent`.
+- **Memory and time, four:** files of nothing but `%s`, or `<ph/>`, took up to 170
+  times their size; a thousand typed placeholders before them took minutes; and a placeholder of 16 MB
+  that is named 10,000 times was put together each time. *Why nothing caught it:*
+  the test with large texts looked at the time only, and had each shape alone.
+- **A placeholder's own text, one:** a percent sign in it that is no verb needs
+  work now, and so does one that shows another argument's index, or nothing.
+- **Seen in Poedit, before the push:** a percent sign shown as `%` is put by Poedit
+  in the place of every percent sign of the text, those in its verbs too. It's
+  shown as `%%`.
 
 ## 2026-12-28: the second look at the mends, by Gemini
 
