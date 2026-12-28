@@ -18,6 +18,7 @@ import (
 var (
 	L10nWelcome = i18n.Key("example.welcome", "Welcome")
 	L10nHello   = i18n.Key("example.hello", "Hello, %s!")
+	L10nBooks   = i18n.Plural("example.books", i18n.Forms{One: "One book", Other: "%d books"})
 )
 
 var english = i18n.Locale{Code: "en", NativeName: "English"}
@@ -70,6 +71,29 @@ func ExampleTranslator_SetOffered() {
 	// Output:
 	// en 1
 	// fr 2
+}
+
+// A text that depends on a count has the forms its language needs. FormsOf
+// tells an editor's page which ones to ask a translator for.
+func ExamplePlural() {
+	tr, done := newTranslator()
+	defer done()
+	must(tr.CreateLocale(i18n.Locale{Code: "sl", NativeName: "Slovenian"}))
+	ctx := i18n.WithContext(context.Background(), tr, tr.Match("sl"))
+	fmt.Println(L10nBooks.T(ctx, 1), "/", L10nBooks.T(ctx, 2)) // not translated yet
+
+	for _, f := range i18n.FormsOf("sl") {
+		fmt.Println(f.Form, f.Examples)
+	}
+	must(tr.SetForms("sl", "example.books", i18n.Forms{One: "%d knjiga", Two: "%d knjigi", Few: "%d knjige", Other: "%d knjig"}))
+	fmt.Println(L10nBooks.T(ctx, 1), "/", L10nBooks.T(ctx, 2), "/", L10nBooks.T(ctx, 3), "/", L10nBooks.T(ctx, 101))
+	// Output:
+	// One book / 2 books
+	// one [1 101 201]
+	// two [2 102 202]
+	// few [3 4 103]
+	// other [0 5 6 100]
+	// 1 knjiga / 2 knjigi / 3 knjige / 101 knjiga
 }
 
 // An edit to the source language beats the code too. That's what makes the

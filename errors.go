@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/epistemer/i18n/internal/plural"
 )
 
 // Sentinel errors wrapped by the Translator's returned errors. Compare with
@@ -27,6 +29,7 @@ var (
 	ErrDefaultLocale       = errors.New("i18n: the default locale is always offered")
 	ErrUnknownKey          = errors.New("i18n: unknown key")
 	ErrFormat              = errors.New("i18n: text doesn't fit the code's format verbs")
+	ErrForms               = errors.New("i18n: text doesn't have the plural forms of its language")
 )
 
 var (
@@ -38,6 +41,7 @@ var (
 	keyErrDefaultLocale = errKey("errors.i18n.default_locale", "%s is the default locale, so visitors are always given it", "conflict")
 	keyErrUnknownKey    = errKey("errors.i18n.unknown_key", "there's no text with the key %s", "not_found")
 	keyErrFormat        = errKey("errors.i18n.format", "the translation's placeholders must match the original's: %s", "invalid")
+	keyErrForms         = errKey("errors.i18n.forms", "this text needs these plural forms: %s", "invalid")
 )
 
 // publicSentinel is the sentinel variable that is public itself: T, K and
@@ -125,18 +129,23 @@ func unknownKeyError(key string) *pubError {
 	return newDetailError(ErrUnknownKey, keyErrUnknownKey, key)
 }
 
-// formatError's argument is the code text's verbs. A code text that fmt
-// can't parse (such as "%*") can have none and still refuse every
-// override; the argument is then the code text itself.
+// formatError's argument is the code text's verbs. Set refuses a text only
+// when the code's is a format (signature.isFormat), so there's always one.
 func formatError(text, key, codeText string) *pubError {
-	verbs := formatVerbs(codeText)
-	if verbs == "" {
-		verbs = codeText
-	}
 	return newPubError(
 		ErrFormat,
 		keyErrFormat,
-		verbs,
+		formatVerbs(codeText),
 		fmt.Sprintf("%s: %q for key %q, whose code text is %q", ErrFormat, text, key, codeText),
+	)
+}
+
+// formsError's argument is the forms the key needs in the locale.
+func formsError(key string, rules *plural.Rules) *pubError {
+	return newPubError(
+		ErrForms,
+		keyErrForms,
+		formNames(rules),
+		fmt.Sprintf("%s: key %q needs %s", ErrForms, key, formNames(rules)),
 	)
 }

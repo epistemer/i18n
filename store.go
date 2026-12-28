@@ -2,10 +2,13 @@ package i18n
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 
+	"github.com/epistemer/i18n/internal/plural"
 	"github.com/epistemer/i18n/internal/storepb"
 	bolt "go.etcd.io/bbolt"
+	berrors "go.etcd.io/bbolt/errors"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -24,18 +27,19 @@ var unofferedMark = []byte{1}
 // bucket, added after v0.5.0, didn't change it: a store without the bucket
 // offers every locale, and a release that doesn't know the bucket ignores
 // it, while a higher version would keep that release from opening the store.
+// The p:<code> buckets, added after v0.7.1, are the same.
 const storeVersion = 1
 
 // bucketNames are the per-locale bucket names, computed once per code.
 type bucketNames struct {
-	text, base []byte
+	text, base, plural []byte
 }
 
 func (t *Translator) names(code string) *bucketNames {
 	if n, ok := t.bucketNames.Load(code); ok {
 		return n.(*bucketNames)
 	}
-	n := &bucketNames{text: []byte("t:" + code), base: []byte("b:" + code)}
+	n := &bucketNames{text: []byte("t:" + code), base: []byte("b:" + code), plural: []byte("p:" + code)}
 	actual, _ := t.bucketNames.LoadOrStore(code, n)
 	return actual.(*bucketNames)
 }
@@ -97,6 +101,36 @@ func clearUnoffered(top *bolt.Bucket, code string) error {
 	return marks.Delete([]byte(code))
 }
 
+// clearPlurals removes a locale's translations of plural texts, if it has any.
+func (t *Translator) clearPlurals(top *bolt.Bucket, code string) error {
+	if err := top.DeleteBucket(t.names(code).plural); err != nil && !errors.Is(err, berrors.ErrBucketNotFound) {
+		return err
+	}
+	return nil
+}
+
+// overrideTx reads what people saved for the key of e in a locale, in the
+// forms that show there. A plural text without forms of its own shows the
+// single text saved while its key was a plain one.
+func (t *Translator) overrideTx(top *bolt.Bucket, code string, e *entry) (Forms, bool) {
+	n, k := t.names(code), []byte(e.key)
+	if !e.plural {
+		v := get(sub(top, n.text), k)
+		return Forms{Other: string(v)}, v != nil
+	}
+	// A record that can't be read counts as missing, like a locale's.
+	if v := get(sub(top, n.plural), k); v != nil {
+		var rec storepb.Forms
+		if proto.Unmarshal(v, &rec) == nil {
+			return formsOf(&rec).in(plural.For(code)), true
+		}
+	}
+	if v := get(sub(top, n.text), k); v != nil {
+		return single(string(v), plural.For(code)), true
+	}
+	return Forms{}, false
+}
+
 // putLocale writes a locale's record and makes sure its buckets exist.
 func (t *Translator) putLocale(top *bolt.Bucket, l Locale) error {
 	locales, err := top.CreateBucketIfNotExists(bktLocales)
@@ -131,6 +165,22 @@ func catalogEntry(top *bolt.Bucket, k string) *storepb.CatalogEntry {
 	}
 	ce.Meta = bytes.Clone(ce.Meta) // never let bytes outlive the transaction
 	return &ce
+}
+
+// entryTx returns what the code says about a key: the registered entry, else
+// the catalog's last record of a key that's gone from the code, else nil.
+func (t *Translator) entryTx(top *bolt.Bucket, key string) *entry {
+	if e := t.reg.m[key]; e != nil {
+		return e
+	}
+	ce := catalogEntry(top, key)
+	if ce == nil {
+		return nil
+	}
+	if ce.Forms != nil {
+		return newEntry(key, formsOf(ce.Forms), true, ce.Meta)
+	}
+	return newEntry(key, Forms{Other: ce.GetText()}, false, ce.Meta)
 }
 
 func marshal(m proto.Message) ([]byte, error) {

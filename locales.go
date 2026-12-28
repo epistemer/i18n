@@ -147,9 +147,12 @@ func (t *Translator) CreateLocale(l Locale) error {
 		if sub(top, t.names(canon).text) != nil {
 			return localeExistsError(canon)
 		}
-		// A release that doesn't know the mark leaves it behind when it
-		// deletes a locale.
+		// A release that doesn't know the mark, or the plural texts, leaves
+		// them behind when it deletes a locale.
 		if err := clearUnoffered(top, canon); err != nil {
+			return err
+		}
+		if err := t.clearPlurals(top, canon); err != nil {
 			return err
 		}
 		return t.putLocale(top, l)
@@ -174,7 +177,7 @@ func (t *Translator) UpdateLocale(l Locale) error {
 }
 
 // DeleteLocale removes a locale with all its overrides: its record, its
-// t:<code> and b:<code> buckets, and its mark when it isn't offered.
+// t:<code>, p:<code> and b:<code> buckets, and its mark when it isn't offered.
 // Errors: ErrInvalidCode, ErrSourceLocale, ErrUnknownLocale.
 func (t *Translator) DeleteLocale(code string) error {
 	canon, err := canonical(code)
@@ -202,6 +205,9 @@ func (t *Translator) DeleteLocale(code string) error {
 			return err
 		}
 		if err := top.DeleteBucket(n.text); err != nil {
+			return err
+		}
+		if err := t.clearPlurals(top, canon); err != nil {
 			return err
 		}
 		if err := top.DeleteBucket(n.base); err != nil && !errors.Is(err, berrors.ErrBucketNotFound) {

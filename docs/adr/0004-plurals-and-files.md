@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| Date | 2026-12-26 |
+| Date | 2026-12-26; storage changed on 2026-12-27, while building M7.1 |
 | Status | Accepted, with amendment I4 (interface §14) |
 | Roadmap items | M7.1-M7.3 |
 | Deciders | epistemer chose the scope and the order: plural forms, PO, XLIFF, and locked the API on 2026-12-26. The rest was decided by Claude; overturnable |
 
 ## Context
 
-Interface §14 says what a developer writes. This record holds what it
+Interface §3.5, §5.4, §8 and §14 say what a developer writes. This record holds what it
 rests on: where the plural rules come from, how the forms are stored, and how
 each format was checked with real tools. The checks used hand-written sample
 files. No reader or writer exists yet.
@@ -19,9 +19,11 @@ files. No reader or writer exists yet.
 ### Plural rules: a generated table, no dependency
 
 The rules are generated from CLDR's `plurals.json` (`cldr-core`, pinned) into
-an internal package that `Plural`, `po` and `xliff` share. CI regenerates it
-and compares, as ADR 0001 does for protobuf. The file carries the Unicode
-license notice.
+`internal/plural`, which `Plural`, `po` and `xliff` share. `plurals.json` is
+committed next to the generator with the Unicode License, so generating needs
+no network, and CI regenerates and compares, as ADR 0001 does for protobuf.
+The generator stops at a rule it can't read. The tests compare the result with
+the sample numbers CLDR gives for each form, which the generator doesn't use.
 
 `golang.org/x/text/feature/plural` was the alternative. At v0.45.0:
 
@@ -41,15 +43,29 @@ to six forms. Two groups need care:
   that a French file with three forms is "unusual". The cost is "1000000
   livres" where French wants "de livres".
 - **No `other`.** In be, pl, ru and uk no whole number is `other`, so the form
-  isn't asked for.
+  isn't asked for. `Other` stands for all the forms in several places
+  (the catalog's `text`, `Entry.Text`, a call without a count), and there it's
+  the last form the language has.
 
-### Storage: raw text in a bucket next to today's
+### Storage: one record per text, in a bucket next to today's
 
-- `p:<code>` holds `<form>:<key>` → the form's text, raw, so `T` still never
-  decodes a message (D4). A lookup is one `Get` for the form, then `t:<code>`
-  for a single text saved while the key was a plain one.
-- `Base` gains an optional `forms` field and `CatalogEntry` another. The
-  catalog's `text` holds `Other`, which an older release shows for an orphan.
+- `p:<code>` holds key → `Forms`, a protobuf record with all the forms of one
+  translation. A lookup reads it, then `t:<code>` for a single text saved while
+  the key was a plain one.
+- **The design had one raw entry per form,** `<form>:<key>`, so that `T` still
+  never decoded a message (D4). Its review found that this can't work with one
+  `Get`: when the code's verbs change and one form no longer fits, `T` has to
+  know about it while showing another, or a page mixes two languages by count.
+  With one record `T` sees them all, a translation can't be half saved or half
+  deleted, and the time is small: a plural text with six forms takes about 5 to
+  8 µs, a plain one 1 to 1.5 µs. Plain texts are still raw.
+- `Base` gains two fields, `forms` and `forms_set_unix`, next to what it says
+  about the single text. An edit of one leaves the other's, so a rollback finds
+  both as they were. `CatalogEntry` gains `forms`; its `text` holds the main
+  form, which an older release shows for an orphan.
+- `Set` on a key that was plural and is plain again leaves the forms in place.
+  They show again if the key goes back, also over a single text saved in
+  between: they're the better text for a count. `Reset` removes both.
 - The store's `version` stays 1. An older release ignores `p:` buckets, as it
   ignores `unoffered` (implementation §2.1). Its `DeleteLocale` leaves one
   behind, so `CreateLocale` clears it.
@@ -80,7 +96,7 @@ to push. The core sees `Translations`, never a format.
 | **2.0** | none; the same `group` works | Picked. 2.1 (ISO 21720:2024) keeps this core and its namespace |
 | 2.2 | the Plural, Gender and Select module (`pgs:switch`, `pgs:case`), a Committee Specification of March 2025 | Its published schema refuses its own `pgs:case` on `segment` ([issue 6](https://github.com/oasis-tcs/xliff-xliff/issues/6)), the repair is meant for 2.3, and Poedit's support is new in 3.10 |
 
-- The sample in interface §14.7's shape validates against the TC's core schema
+- The sample in interface §14.3's shape validates against the TC's core schema
   (its 2.2 draft, with the namespace set to 2.0's: the 2.0 schema wasn't
   reachable from the test machine).
 - Poedit 3.4.2 opens and saves it. It shows the verbs as `{%d}` and a stale
@@ -101,7 +117,8 @@ by one, so the reader sets both, and refuses a `DOCTYPE` outright.
 
 - The core gains no dependency. The generated table has to be refreshed when
   CLDR changes a language, and a language that gains a form makes its saved
-  translations incomplete. They show `Other` for the new form until edited.
+  translations incomplete. They show their main form for the new one until
+  edited.
 - A French or Spanish text for exactly a million reads slightly wrong.
 - PO can't tell an empty translation from a missing one, so hiding a text is
   done in the app and never by a file.
