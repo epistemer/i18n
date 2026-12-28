@@ -157,8 +157,10 @@ func formProblems(e *entry, rules *plural.Rules) []string {
 		return problems
 	}
 	for _, verb := range sortedVerbs(e.sig.Uses[0]) {
-		if !strings.ContainsRune("*vTbcdoOqxXU", verb) {
-			add("%q shows the count, its first argument, with %%%c, which isn't for whole numbers", e.text, verb)
+		if !strings.ContainsRune("vbdoOxX", verb) {
+			// fmt takes others for a whole number too, but %c, %q and %U show a
+			// character, %T a type, and * is a width.
+			add("%q shows the count, its first argument, with %%%c, which doesn't print a number", e.text, verb)
 			return problems
 		}
 	}

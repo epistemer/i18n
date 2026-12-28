@@ -52,14 +52,30 @@ type entry struct {
 func parse(raw []byte) ([]*entry, error) {
 	var out []*entry
 	cur := &entry{}
-	var last *string // what a line with only a string adds to
+	n := 0
+	// What a line with only a string adds to. A text may have a line for each
+	// of its words, so they're put together once, at the end.
+	var last *string
+	var lines strings.Builder
+	lastPrevious := false
+	var bad error
+	flush := func() {
+		if last == nil {
+			return
+		}
+		if *last = lines.String(); !utf8.ValidString(*last) && bad == nil {
+			bad = i18n.FileError(n, "an escape that isn't UTF-8")
+		}
+		last = nil
+		lines.Reset()
+	}
 	done := func() { // the entry is complete when something of the next one comes
+		flush()
 		if cur.str != nil || cur.strs != nil {
 			out = append(out, cur)
-			cur, last = &entry{}, nil
+			cur = &entry{}
 		}
 	}
-	n := 0
 	for text := range bytes.Lines(raw) {
 		n++
 		if !utf8.Valid(text) {
@@ -79,7 +95,9 @@ func parse(raw []byte) ([]*entry, error) {
 				}
 				continue
 			case strings.HasPrefix(line, "#|"):
-				done()
+				if !lastPrevious {
+					done()
+				}
 				previous = true
 				line = strings.TrimSpace(line[2:])
 			case strings.HasPrefix(line, "#~"): // obsolete, and so are the flags above it
@@ -104,7 +122,8 @@ func parse(raw []byte) ([]*entry, error) {
 			word := line[:i]
 			line = strings.TrimSpace(line[i:])
 			var err error
-			if previous {
+			flush()
+			if lastPrevious = previous; previous {
 				last, err = cur.previousField(word)
 			} else {
 				if word == "msgctxt" || word == "msgid" {
@@ -115,16 +134,17 @@ func parse(raw []byte) ([]*entry, error) {
 			if err != nil {
 				return nil, i18n.FileError(n, err.Error())
 			}
-		} else if last == nil {
+		} else if last == nil || previous != lastPrevious {
 			return nil, i18n.FileError(n, "a string without a keyword")
 		}
-		s, err := unquote(line)
-		if err != nil {
+		if err := unquote(&lines, line); err != nil {
 			return nil, i18n.FileError(n, err.Error())
 		}
-		*last += s
 	}
 	done()
+	if bad != nil {
+		return nil, bad
+	}
 	if cur.id != nil || cur.ctx != nil {
 		return nil, i18n.FileError(n, "the last entry has no msgstr")
 	}
@@ -176,17 +196,16 @@ func (e *entry) previousField(word string) (*string, error) {
 	return nil, fmt.Errorf("#| %s", word)
 }
 
-// unquote reads the strings on one line, which C puts together.
-func unquote(s string) (string, error) {
-	var b strings.Builder
+// unquote adds the strings on one line to b, as C puts them together.
+func unquote(b *strings.Builder, s string) error {
 	for s != "" {
 		if s[0] != '"' {
-			return "", fmt.Errorf("no string where one should be")
+			return fmt.Errorf("no string where one should be")
 		}
 		i := 1
 		for {
 			if i >= len(s) {
-				return "", fmt.Errorf("a string that doesn't end")
+				return fmt.Errorf("a string that doesn't end")
 			}
 			c := s[i]
 			if c == '"' {
@@ -199,17 +218,14 @@ func unquote(s string) (string, error) {
 			}
 			v, size, ok := escape(s[i+1:])
 			if !ok {
-				return "", fmt.Errorf("an unknown escape")
+				return fmt.Errorf("an unknown escape")
 			}
 			b.WriteByte(v)
 			i += 1 + size
 		}
 		s = strings.TrimSpace(s[i+1:])
 	}
-	if !utf8.ValidString(b.String()) {
-		return "", fmt.Errorf("an escape that isn't UTF-8")
-	}
-	return b.String(), nil
+	return nil
 }
 
 // escape reads what follows a backslash.
@@ -220,17 +236,20 @@ func escape(s string) (value byte, size int, ok bool) {
 	if i := strings.IndexByte(`abfnrtv\"'?`, s[0]); i >= 0 {
 		return "\a\b\f\n\r\t\v\\\"'?"[i], 1, true
 	}
-	base, digits, most := 8, "01234567", 3
-	if s[0] == 'x' {
-		base, digits, most = 16, "0123456789abcdefABCDEF", 2
-		s, size = s[1:], 1
+	if s[0] == 'x' { // as many digits as there are, and the last two count
+		i := 1
+		for i < len(s) && strings.IndexByte("0123456789abcdefABCDEF", s[i]) >= 0 {
+			i++
+		}
+		v, err := strconv.ParseUint(s[max(1, i-2):i], 16, 8)
+		return byte(v), i, err == nil
 	}
 	i := 0
-	for i < len(s) && i < most && strings.IndexByte(digits, s[i]) >= 0 {
+	for i < len(s) && i < 3 && s[i] >= '0' && s[i] <= '7' {
 		i++
 	}
-	v, err := strconv.ParseUint(s[:i], base, 8)
-	return byte(v), size + i, err == nil
+	v, err := strconv.ParseUint(s[:i], 8, 8)
+	return byte(v), i, err == nil
 }
 
 // translations makes the entries of a file into units.
@@ -248,8 +267,13 @@ func translations(entries []*entry) (i18n.Translations, error) {
 	}
 	field := func(name string) string { return fields[strings.ToLower(name)] }
 
-	if _, charset, ok := strings.Cut(strings.ToLower(field(fieldType)), "charset="); ok && charset != "utf-8" && charset != "utf8" && charset != "us-ascii" && charset != "charset" {
-		return i18n.Translations{}, i18n.FileError(head.line, "the charset isn't UTF-8")
+	if _, charset, ok := strings.Cut(strings.ToLower(field(fieldType)), "charset="); ok {
+		charset, _, _ = strings.Cut(charset, ";")
+		switch strings.Trim(charset, ` "`) {
+		case "utf-8", "utf8", "us-ascii", "ascii", "charset": // the last is a template's
+		default:
+			return i18n.Translations{}, i18n.FileError(head.line, "the charset isn't UTF-8")
+		}
 	}
 	var f i18n.Translations
 	var ok bool
@@ -269,7 +293,7 @@ func translations(entries []*entry) (i18n.Translations, error) {
 
 	lang := plural.For(f.Locale)
 	var index [plural.Count]int // form → its msgstr
-	matched := false
+	count, matched := 0, false
 	seen := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		u := i18n.Unit{Plural: e.idPlural != nil}
@@ -289,13 +313,19 @@ func translations(entries []*entry) (i18n.Translations, error) {
 			u.Previous = sourceForms(source, e.previous[0], e.previous[1])
 			if slices.ContainsFunc(e.strs, func(s string) bool { return s != "" }) {
 				if !matched {
-					count, rule, err := parseRule(field(fieldPlurals))
+					n, rule, err := parseRule(field(fieldPlurals))
 					if err == nil {
+						count = n
 						index, matched = match(count, rule, lang)
 					}
 					if !matched {
 						return i18n.Translations{}, fileerr.Plurals(f.Locale)
 					}
+				}
+				// More texts than the header counts: it isn't the header they
+				// were written with, and nothing says what they're for.
+				if slices.ContainsFunc(e.strs[min(count, len(e.strs)):], func(s string) bool { return s != "" }) {
+					return i18n.Translations{}, fileerr.Plurals(f.Locale)
 				}
 				for _, x := range lang.Uses {
 					if i := index[x.Form]; i < len(e.strs) {

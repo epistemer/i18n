@@ -19,7 +19,7 @@ type Translations struct {
 type Unit struct {
 	Key       string
 	Plural    bool
-	Source    Forms // what the source locale shows
+	Source    Forms // what the source locale shows, or the code's text when it hides it
 	Previous  Forms // the source text a stale translation was made from, when that's known
 	Text      Forms // the translation; empty when there is none
 	NeedsWork bool  // the translation is stale or doesn't fit; it isn't imported until that's cleared
@@ -54,7 +54,7 @@ func (t *Translator) Export(code string, q Query) (Translations, error) {
 	fromSource := len(t.chain(canon)) <= 2
 	for i, e := range entries {
 		u := Unit{Key: e.Key, Plural: e.Plural, Source: e.SourceForms}
-		if canon == t.source.Code {
+		if canon == t.source.Code || u.Source == (Forms{}) { // nobody can translate a text the deployment hides
 			u.Source = t.reg.m[e.Key].forms
 		}
 		if e.Override {
@@ -164,6 +164,9 @@ func (t *Translator) importTx(tx *bolt.Tx, code string, f Translations, overwrit
 	if sub(top, t.names(code).text) == nil {
 		return nil, unknownLocaleError(code)
 	}
+	if f.Exported.After(t.now()) {
+		f.Exported = time.Time{} // it can't be, and every edit would look older than the file
+	}
 	force := make(map[string]bool, len(overwrite))
 	for _, k := range overwrite {
 		force[k] = true
@@ -212,7 +215,7 @@ func (t *Translator) planTx(top *bolt.Bucket, code string, e *entry, u Unit, exp
 	}
 
 	from = t.baseTx(top, code, e)
-	if made, changed := t.madeFromTx(top, code, e, u.Source, exported); changed {
+	if made, changed := t.madeFromTx(top, code, e, u, exported); changed {
 		from, c.Stale = made, true
 	}
 	base, at, known := t.basedOnTx(top, code, e)
@@ -234,13 +237,23 @@ func (t *Translator) planTx(top *bolt.Bucket, code string, e *entry, u Unit, exp
 
 // madeFromTx returns the source text that a file's translation was made from,
 // when what the locale would show without the translation has changed since the
-// export. source has the forms the file's format has room for.
-func (t *Translator) madeFromTx(top *bolt.Bucket, code string, e *entry, source Forms, exported time.Time) (Forms, bool) {
+// export, or when the key has turned plural or back. u.Source has the forms the
+// file's format has room for.
+func (t *Translator) madeFromTx(top *bolt.Bucket, code string, e *entry, u Unit, exported time.Time) (Forms, bool) {
 	now := e.forms
 	if code != t.source.Code {
-		now = t.sourceTx(top, e)
+		if now = t.sourceTx(top, e); now == (Forms{}) {
+			now = e.forms // as Export has it
+		}
 	}
-	made := now
+	made, source := now, u.Source
+	switch {
+	case source == Forms{}: // a format that leaves it out
+	case !e.plural:
+		source = Forms{Other: source.main()}
+	case !u.Plural:
+		made = Forms{}
+	}
 	for _, x := range allForms {
 		if s := source.Get(x); s != "" {
 			made.Set(x, s)
@@ -251,8 +264,8 @@ func (t *Translator) madeFromTx(top *bolt.Bucket, code string, e *entry, source 
 	}
 	// A regional translation is based on its base language's text, which isn't
 	// in the file: a change of that is seen by its time.
-	if chain := t.chain(code); len(chain) == 3 && !exported.IsZero() {
-		if _, at, ok := t.basedOnTx(top, chain[1], e); ok && at >= exported.Unix() {
+	if chain := t.chain(code); len(chain) == 3 {
+		if _, at, ok := t.basedOnTx(top, chain[1], e); ok && (exported.IsZero() || at >= exported.Unix()) {
 			return made, true
 		}
 	}

@@ -296,7 +296,8 @@ func (c *Counted) With(n int, args ...any) Ter
   `"%[2]s bought one book"`.
 - **Checked by `Load`,** with the registry's other problems (§9): a form that
   the source language needs and isn't given, a form it doesn't use, and forms
-  whose verbs disagree. All of them are listed at once.
+  whose verbs disagree. A count is shown with `%d`, `%v`, or as hexadecimal,
+  octal or binary, and never used as a width. All problems are listed at once.
 - `n` is a whole number. A negative one uses the form of its absolute value.
   Counts with decimals aren't covered.
 - The rules come from CLDR, generated into the package, so the core gains no
@@ -858,7 +859,8 @@ func Read(r io.Reader, limit int64) (i18n.Translations, error) // 0 means 16 MiB
 
 **The English in the file is the deployment's own:** what the source locale
 shows today, white-label edits included. A translator then translates what the
-deployment's visitors read. Exporting the source locale itself puts the code's
+deployment's visitors read. A text that the deployment hides is there as the code
+has it, since nobody can translate nothing. Exporting the source locale itself puts the code's
 text beside the deployment's edits, which moves a white-labeling from one
 deployment to another.
 
@@ -888,7 +890,8 @@ func (c Changes) Of(kind ChangeKind) Changes
 - **An edit made in the running app wins** over a file exported before it
   (§1's first principle). The store already records when each edit was made,
   and the file carries the time of the export. With no time in the file, every
-  text that would replace a different one is a conflict. Both times are in whole
+  text that would replace a different one is a conflict, and a time that is still
+  to come counts as none. Both times are in whole
   seconds, so an edit in the same second as the export is a conflict too.
 - What an import saves counts as an edit like any other. A second upload of the
   same file with other texts has conflicts, so a translator who goes on working
@@ -905,10 +908,11 @@ func (c Changes) Of(kind ChangeKind) Changes
   saved with the source text it was made from, so it's `Stale` at once.
   Otherwise it records what `Set` would (§8.1). Only the source forms that the
   `Unit` has are compared, because a format may not have room for all of them:
-  PO holds two.
+  PO holds two. A text made while its key was the other kind, plain or plural,
+  and that still fits, is `Stale` when the source reads differently now.
 - A regional translation is based on its base language's text (`ar` for
-  `ar-EG`), which no file has. When someone edits that after the export, the
-  regional text is `Stale` too.
+  `ar-EG`), which no file has. When someone edits that after the export, or may
+  have because the file has no time, the regional text is `Stale` too.
 - Texts that stay as they are aren't in `Changes`. When a file has a key twice,
   the first counts; `po.Read` and `xliff.Read` refuse such a file.
 - A `Translations` without a `Locale` is taken for any locale.
@@ -954,7 +958,8 @@ msgstr "Dostavljeno: %s"
   runs the file's own `Plural-Forms` rule over sample numbers and compares it
   with CLDR's, so a tool that rewrites the header with its own order still
   imports correctly. A rule that can't be matched to the language refuses the
-  file (`ErrFilePlurals`).
+  file (`ErrFilePlurals`), and so does an entry with more texts than the header
+  counts, as `msgfmt -c` does: the header isn't the one they were written with.
 - `go-format` goes on plain texts with verbs. It isn't put on plural ones, or
   on a translation that leaves an argument out with an index (§5.2), because
   `msgfmt -c` refuses both. The import checks the verbs either way.

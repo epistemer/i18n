@@ -259,9 +259,19 @@ func match(count int, rule expr, lang *plural.Rules) (index [plural.Count]int, o
 			return index, false
 		}
 	}
-	for _, n := range []uint64{2_000, 3_000, 10_000, 20_000, 21_000, 100_000, 100_001, 101_000} {
+	// Larger ones that some language tells apart. Exact millions aren't tried:
+	// some tools' rules have a form for them that this package folds away.
+	for _, n := range []uint64{
+		2_000, 3_000, 10_000, 20_000, 21_000, 40_000, 60_000, 80_000, 100_000, 100_001, 101_000,
+		120_000, 140_000, 160_000, 180_000, 200_000, 300_000, 1_100_000, 1_140_000, 1_200_000,
+	} {
 		if !check(n) {
 			return index, false
+		}
+	}
+	for _, u := range lang.Uses {
+		if index[u.Form] < 0 {
+			return index, false // no number above is for it
 		}
 	}
 	return index, true

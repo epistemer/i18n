@@ -203,7 +203,6 @@ func TestRead_OtherToolsRules(t *testing.T) {
 		"Poedit's":         {`nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);`, forms("zero", "one", "two")},
 		"another order":    {`nplurals=3; plural=(n%10==1 && n%100!=11 ? 2 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 0 : 1);`, forms("two", "zero", "one")},
 		"no spaces, no ;":  {`nplurals=3;plural=n%10==1&&n%100!=11?0:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?1:2`, forms("zero", "one", "two")},
-		"two forms for 3":  {`nplurals=2; plural=n%10!=1 || n%100==11;`, forms("zero", "one", "one")},
 		"a fourth, unused": {`nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n==n ? 2 : 3);`, forms("zero", "one", "two")},
 	} {
 		f, err := Read(strings.NewReader(header(`"Language: ru\n"`+"\n"+`"Plural-Forms: `+tt.rule+`\n"`)+plurals), 0)
@@ -211,8 +210,17 @@ func TestRead_OtherToolsRules(t *testing.T) {
 			t.Errorf("%s: %+v, %v; want %+v", name, f.Units, err, tt.want)
 		}
 	}
+	// A tool that knows fewer forms had its translator write fewer texts.
+	two := header(`"Language: ru\n"`+"\n"+`"Plural-Forms: nplurals=2; plural=n%10!=1 || n%100==11;\n"`) + strings.Replace(plurals, "msgstr[2] \"two\"\n", "", 1)
+	for _, s := range []string{two, two + "msgstr[2] \"\"\n"} {
+		if f, err := Read(strings.NewReader(s), 0); err != nil || f.Units[0].Text != forms("zero", "one", "one") {
+			t.Errorf("two forms for three: %+v, %v", f.Units, err)
+		}
+	}
 	for name, rule := range map[string]string{
 		"none":                 "",
+		"fewer than there are": "nplurals=2; plural=n%10!=1 || n%100==11;",
+		"one for all of them":  "nplurals=1; plural=0;",
 		"English in Russian":   "nplurals=2; plural=(n != 1);",
 		"more than it says":    "nplurals=2; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);",
 		"dividing by zero":     "nplurals=3; plural=n%(n-n);",
@@ -280,6 +288,26 @@ func TestRule(t *testing.T) {
 	}
 }
 
+// Every number that a language tells apart is tried, however large.
+func TestRead_RuleWrongForLargeNumbers(t *testing.T) {
+	good := plural.For("kw").Gettext
+	for _, part := range []string{"n%100000==40000 || ", "n%100000==60000 || ", " || n%100000==80000", " || n!=0 && n%1000000==100000"} {
+		wrong := strings.Replace(good, part, "", 1)
+		if wrong == good {
+			t.Fatalf("the rule has no %q: %s", part, good)
+		}
+		for rule, ok := range map[string]bool{good: true, wrong: false} {
+			count, x, err := parseRule("nplurals=6; plural=(" + rule + ");")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, matched := match(count, x, plural.For("kw")); matched != ok {
+				t.Errorf("without %q: %v", part, matched)
+			}
+		}
+	}
+}
+
 func b(is bool) uint64 {
 	if is {
 		return 1
@@ -339,6 +367,30 @@ msgstr "z"
 	}
 }
 
+// One text on very many lines takes time by its size, not by its square.
+func TestRead_ManyLines(t *testing.T) {
+	line := strings.Repeat("a", 60)
+	const n = 250_000
+	f := read(t, header(`"Language: sl\n"`)+"msgid \"k\"\nmsgstr \"\"\n"+strings.Repeat(`"`+line+"\"\n", n))
+	if got := len(f.Units[0].Text.Other); got != n*len(line) {
+		t.Errorf("%d bytes", got)
+	}
+}
+
+// As msgcat reads them.
+func TestRead_Escapes(t *testing.T) {
+	for s, want := range map[string]string{
+		`"\x0041\x41z"`: "AAz", `"\x4142"`: "B", `"\1012"`: "A2", `"\303\251"`: "\u00e9", "\"\\303\"\n\"\\251\"": "\u00e9", `"\xc3" "\xa9"`: "\u00e9",
+	} {
+		if got := read(t, header(`"Language: sl\n"`)+"msgid \"k\"\nmsgstr "+s+"\n").Units[0].Text.Other; got != want {
+			t.Errorf("%s = %q, want %q", s, got, want)
+		}
+	}
+	for _, charset := range []string{"UTF-8", "utf8", "ASCII", "US-ASCII", `\"UTF-8\"`, "UTF-8; format=flowed", "CHARSET"} {
+		read(t, header(`"Language: sl\n"`+"\n"+`"Content-Type: text/plain; charset=`+charset+`\n"`))
+	}
+}
+
 func TestRead_Languages(t *testing.T) {
 	for s, want := range map[string]string{
 		"sl": "sl", "ar_EG": "ar-EG", "zh-Hant": "zh-Hant", "zh_hant_TW": "zh-Hant-TW", "sr@latin": "sr-Latn", "sr_RS@latin": "sr-Latn-RS",
@@ -390,6 +442,10 @@ func TestRead_Refuses(t *testing.T) {
 		"a huge number":          {head + "msgid \"a\"\nmsgid_plural \"b\"\nmsgstr[4000000000] \"c\"\n", lines + 3},
 		"too many forms":         {head + "msgid \"a\"\nmsgid_plural \"b\"\n" + strings.Join([]string{`msgstr[0] ""`, `msgstr[1] ""`, `msgstr[2] ""`, `msgstr[3] ""`, `msgstr[4] ""`, `msgstr[5] ""`, `msgstr[6] ""`}, "\n"), lines + 9},
 		"one key twice":          {head + "msgctxt \"k\"\nmsgid \"a\"\nmsgstr \"\"\n\nmsgctxt \"k\"\nmsgid \"b\"\nmsgstr \"\"\n", lines + 6},
+		"half a letter":          {head + "msgid \"a\"\nmsgstr \"\\303\"\n\"b\"\n", lines + 3},
+		"a string after #|":      {head + "#| msgid \"a\"\n\"b\"\nmsgid \"a\"\nmsgstr \"\"\n", lines + 2},
+		"a string after #~":      {head + "msgid \"a\"\n#~ x\n\"b\"\nmsgstr \"\"\n", lines + 3},
+		"#| after a keyword":     {head + "msgid \"a\"\n#| \"b\"\nmsgstr \"\"\n", lines + 2},
 		"an unknown #| keyword":  {head + "#| msgstr \"a\"\n", lines + 1},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -601,6 +601,30 @@ func TestPlural_OldTextWithoutCount(t *testing.T) {
 	}
 }
 
+// A single text from before its source text was recorded stays without one
+// when the key's forms get theirs.
+func TestPlural_BaseOfTheFormsOnly(t *testing.T) {
+	tr, _ := booksSetup(t)
+	putOverride(t, tr, "ar", "books", "Volumes: %d")
+	mustSetForms(t, tr, "ar", "books", named("ar"))
+	tr = newT(t, tr.db, release("books", "%d books"))
+	mustLoad(t, tr)
+	if e := entryOf(t, tr, "ar", "books"); e.Text != "Volumes: %d" || e.Base != "" || e.Stale {
+		t.Errorf("entry = %+v", e)
+	}
+}
+
+// Reset says what T shows: T skips forms that don't fit.
+func TestPlural_ResetSkipsMisfit(t *testing.T) {
+	tr, k := booksSetup(t)
+	putOverride(t, tr, "en", "books", "%s")
+	mustSetForms(t, tr, "ar", "books", named("ar"))
+	text, err := tr.Reset("ar", "books")
+	if err != nil || text != "%d books" || k.T(in(tr, "ar"), 3) != "3 books" {
+		t.Errorf("Reset = %q, %v", text, err)
+	}
+}
+
 // What a release before Plural leaves behind, or never saw.
 func TestPlural_OlderRelease(t *testing.T) {
 	tr, k := booksSetup(t)
@@ -690,6 +714,8 @@ func TestLoad_ListsEveryWrongForm(t *testing.T) {
 	r.addPlural("e.count", Forms{One: "one", Other: "many"}, nil)
 	r.addPlural("f.verb", Forms{One: "%x", Other: "%d"}, nil)
 	r.addPlural("g.string", Forms{One: "x", Other: "%s"}, nil)
+	r.addPlural("g.width", Forms{One: "x", Other: "%*d"}, nil)
+	r.addPlural("g.type", Forms{One: "x", Other: "%d (%[1]T)"}, nil)
 	r.addPlural("h.broken", Forms{One: "x", Other: "%d 100%"}, nil)
 	r.addPlural("i.argument", Forms{One: "one", Other: "%d of %s"}, nil)
 	r.addPlural("same", bookForms, nil)
@@ -712,6 +738,8 @@ func TestLoad_ListsEveryWrongForm(t *testing.T) {
 		`plural key "e.count": the form other, "many", must show the count`,
 		`plural key "f.verb": the form one, "%x", uses other verbs`,
 		`plural key "g.string": "%s" shows the count, its first argument, with %s`,
+		`plural key "g.width": "%*d" shows the count, its first argument, with %*`,
+		`plural key "g.type": "%d (%[1]T)" shows the count, its first argument, with %T`,
 		`plural key "h.broken": fmt can't format "%d 100%"`,
 		`plural key "i.argument": the form one, "one", leaves out an argument`,
 		`key "same" registered twice, with Key and with Plural`,
@@ -881,8 +909,11 @@ func FuzzFitForms(f *testing.F) {
 				if strings.Contains(out, "%!") && !strings.Contains(fmt.Sprintf(srcOther, args...), "%!") {
 					t.Errorf("%q fits %q, but %v gives %q", text, srcOther, args, out)
 				}
-				if !u.Single && verbs.Parse(text).Uses[0] == nil {
-					t.Errorf("%q is for %v and doesn't show which", text, u.Examples)
+				if len(u.Examples) > 1 {
+					args[0] = u.Examples[1]
+					if formatCounted(text, args) == out {
+						t.Errorf("%q is for %v and doesn't show which", text, u.Examples)
+					}
 				}
 			}
 		}

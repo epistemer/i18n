@@ -4,6 +4,31 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2026-12-28: the reviews of M7.1 and M7.2, by Gemini
+
+Nothing here was released. Nine faults were real and are mended:
+
+- **Plural texts:** `Load` took `%*d`, `%T`, `%c`, `%q` and `%U` as showing the
+  count. *How it got in:* the check listed the verbs `fmt` takes for a whole
+  number, and what matters is which of them tell two numbers apart.
+  *Why nothing caught it:* the fuzz test asked the same question as the check.
+  It now formats two numbers and compares.
+- **Wrong marks:** `Stale` was missing when a hidden English text was shown
+  again, when a regional file had no time, and when a key changed its kind in a
+  language with one form. *Why nothing caught it:* each was tested alone, and
+  these need two changes at once.
+- **PO's rule:** a file whose header counts fewer forms than its entries have
+  was read, and the rest dropped; and Cornish has numbers above 40,000 that
+  weren't tried. *Why nothing caught it:* a test asserted the first. The tests
+  used rules with other forms, never a header that contradicts its file.
+- **Time by the square of the size:** a text on very many lines, and an argument
+  index without its `]`. *Why nothing caught it:* fuzzing tries small inputs.
+  Both have a test with a large one.
+- **Later points taken along:** `Reset` of a plural text, a base record made for
+  the forms alone, `\x` escapes and letters split over two strings, more
+  spellings of the charset, strings after `#|` and `#~`, and an export time that
+  is still to come.
+
 ## 2026-12-27: XLIFF files (M7.3, v0.10.0)
 
 - **Landed:** the package `xliff`, as locked. Its files validate against the
@@ -12,8 +37,8 @@ taken for you, what's next, and what's waiting on you. The terms are in
   explicit index.
 - **Settled while building** (interface §8.8): a unit that's cut into segments
   and only partly translated needs work; a verb that a translator typed in place
-  of moving its placeholder is read as the placeholder; and when a unit may show the main source form in
-  place of its own, the import doesn't compare that form.
+  of moving its placeholder is read as the placeholder; and when a unit may show
+  the main source form in place of its own, the import doesn't compare that form.
 - **M7 is complete.** What it leaves out (XLIFF 1.2, 2.2's plural module, CSV,
   JSON) is in the roadmap's Later list.
 - **Next:** a review by the other model family, then the three releases in
@@ -32,7 +57,7 @@ taken for you, what's next, and what's waiting on you. The terms are in
   without a `Language` is refused.
 - **Moved:** the readers of formatting verbs and language codes are internal
   packages now, because `po` needs them. They do what they did.
-- **Next:** a review by the other model family, the release, then XLIFF (M7.3).
+- **Next:** the release, then XLIFF (M7.3).
 - **Waiting on you:** nothing.
 
 ## 2026-12-27: plural texts built (M7.1, v0.8.0)
