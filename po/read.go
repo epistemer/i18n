@@ -57,6 +57,10 @@ func parse(raw []byte) ([]*entry, error) {
 	// of its words, so they're put together once, at the end.
 	var last *string
 	var lines strings.Builder
+	// The lines whose escapes are parts of letters, and where each begins in the
+	// text.
+	type start struct{ at, line int }
+	var halves []start
 	lastPrevious := false
 	var bad error
 	flush := func() {
@@ -64,10 +68,19 @@ func parse(raw []byte) ([]*entry, error) {
 			return
 		}
 		if *last = lines.String(); !utf8.ValidString(*last) && bad == nil {
-			bad = i18n.FileError(n, "an escape that isn't UTF-8")
+			// The lines themselves are valid, so the first byte that isn't is
+			// from an escape, and its letter may have gone on in a later line.
+			at, line := firstInvalid(*last), n
+			for _, h := range halves {
+				if h.at <= at {
+					line = h.line
+				}
+			}
+			bad = i18n.FileError(line, "an escape that isn't UTF-8")
 		}
 		last = nil
 		lines.Reset()
+		halves = halves[:0]
 	}
 	done := func() { // the entry is complete when something of the next one comes
 		flush()
@@ -137,8 +150,13 @@ func parse(raw []byte) ([]*entry, error) {
 		} else if last == nil || previous != lastPrevious {
 			return nil, i18n.FileError(n, "a string without a keyword")
 		}
-		if err := unquote(&lines, line); err != nil {
+		at := lines.Len()
+		half, err := unquote(&lines, line)
+		if err != nil {
 			return nil, i18n.FileError(n, err.Error())
+		}
+		if half {
+			halves = append(halves, start{at, n})
 		}
 	}
 	done()
@@ -196,16 +214,17 @@ func (e *entry) previousField(word string) (*string, error) {
 	return nil, fmt.Errorf("#| %s", word)
 }
 
-// unquote adds the strings on one line to b, as C puts them together.
-func unquote(b *strings.Builder, s string) error {
+// unquote adds the strings on one line to b, as C puts them together. It says
+// whether an escape among them is a part of a letter.
+func unquote(b *strings.Builder, s string) (half bool, err error) {
 	for s != "" {
 		if s[0] != '"' {
-			return fmt.Errorf("no string where one should be")
+			return half, fmt.Errorf("no string where one should be")
 		}
 		i := 1
 		for {
 			if i >= len(s) {
-				return fmt.Errorf("a string that doesn't end")
+				return half, fmt.Errorf("a string that doesn't end")
 			}
 			c := s[i]
 			if c == '"' {
@@ -218,14 +237,25 @@ func unquote(b *strings.Builder, s string) error {
 			}
 			v, size, ok := escape(s[i+1:])
 			if !ok {
-				return fmt.Errorf("an unknown escape")
+				return half, fmt.Errorf("an unknown escape")
 			}
+			half = half || v >= utf8.RuneSelf
 			b.WriteByte(v)
 			i += 1 + size
 		}
 		s = strings.TrimSpace(s[i+1:])
 	}
-	return nil
+	return half, nil
+}
+
+// firstInvalid is where a text stops being UTF-8.
+func firstInvalid(s string) int {
+	for i, r := range s {
+		if r == utf8.RuneError && !strings.HasPrefix(s[i:], string(utf8.RuneError)) {
+			return i
+		}
+	}
+	return len(s)
 }
 
 // escape reads what follows a backslash.
