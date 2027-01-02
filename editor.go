@@ -3,10 +3,12 @@ package i18n
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/epistemer/i18n/internal/plural"
 	"github.com/epistemer/i18n/internal/storepb"
+	"github.com/epistemer/i18n/internal/verbs"
 	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
@@ -153,27 +155,83 @@ func (t *Translator) misfit(e *entry, code string, text Forms) (string, bool) {
 	return text.Other, e.sig.IsFormat() && !fitsText(e.sig, text.Other)
 }
 
+// misfitTx is misfit for a text that is stored: it also knows which text that one
+// was written for.
+func (t *Translator) misfitTx(top *bolt.Bucket, code string, e *entry, text Forms) (string, bool) {
+	if bad, misfit := t.misfit(e, code, text); misfit {
+		return bad, true
+	}
+	if (e.plural || e.sig.IsFormat()) && t.misnumberedTx(top, code, e, text) {
+		return text.main(), true
+	}
+	return "", false
+}
+
+// misnumberedTx reports whether text, the override of e in code, numbers its
+// arguments (%[1]s) by another list than e's text has by now: an argument that
+// came before the others, or went, gives each number another one's value, and
+// neither count nor verbs need tell (interface §5.2).
+//
+// The text it was written for is asked. One that doesn't number its own
+// arguments uses them all, so it says how many there were; any other, and a store
+// that has none, says nothing.
+func (t *Translator) misnumberedTx(top *bolt.Bucket, code string, e *entry, text Forms) bool {
+	if e == nil || !e.sig.HasArgs() || e.sig.Reordered || !numbered(text) {
+		return false
+	}
+	base, _, ok := t.basedOnTx(top, code, e)
+	if !ok || base == (Forms{}) {
+		return false
+	}
+	was := verbs.Parse(base.main())
+	return !was.Broken && !was.Reordered && len(was.Uses) != len(e.sig.Uses)
+}
+
+// numbered reports whether a text, or one of its forms, has an explicit index.
+func numbered(text Forms) bool {
+	return slices.ContainsFunc(allForms[:], func(x Form) bool {
+		s := text.Get(x)
+		return strings.Contains(s, "[") && verbs.Parse(s).Reordered
+	})
+}
+
 // baseTx is the source text an override in code is based on: the code's text
 // for the source locale; for any other locale, what it would show without its
-// own override (interface §5.1, steps 2–4).
+// own override (interface §5.1, steps 2–4). A text that is hidden there is passed
+// over, down to the code's: nobody translates nothing, and hiding a text or
+// showing it again makes no translation stale.
 func (t *Translator) baseTx(top *bolt.Bucket, code string, e *entry) Forms {
 	if code == t.source.Code {
 		return e.forms
 	}
-	return t.fallbackTx(top, code, e)
+	return t.belowTx(top, code, e, true)
 }
 
-// fallbackTx is what code shows without its own override. An override further
-// down that doesn't fit is skipped, as T skips it.
+// fallbackTx is what code shows without its own override.
 func (t *Translator) fallbackTx(top *bolt.Bucket, code string, e *entry) Forms {
+	return t.belowTx(top, code, e, false)
+}
+
+// belowTx is the first text that code falls back to, and with shown the first
+// that shows something. An override that doesn't fit is skipped, as T skips it.
+func (t *Translator) belowTx(top *bolt.Bucket, code string, e *entry, shown bool) Forms {
 	for _, c := range t.chain(code)[1:] {
-		if ov, ok := t.overrideTx(top, c, e); ok {
-			if _, misfit := t.misfit(e, c, ov); !misfit {
+		if ov, ok := t.overrideTx(top, c, e); ok && !(shown && ov == Forms{}) {
+			if _, misfit := t.misfitTx(top, c, e, ov); !misfit {
 				return ov
 			}
 		}
 	}
 	return e.forms
+}
+
+// orCode is a recorded source text, or the code's where the record has none: it
+// was hidden then.
+func (e *entry) orCode(text Forms) Forms {
+	if text == (Forms{}) {
+		return e.forms
+	}
+	return text
 }
 
 // Reset removes the override of key in the locale code, all its forms
@@ -220,7 +278,7 @@ type Entry struct {
 	Source   string // what T shows in the source locale
 	Override bool   // a person set this value in this locale
 	Base     string // the source text the override was based on; "" without one
-	Misfit   bool   // the override, or one of its forms, no longer fits the code's text, so T skips it when given args
+	Misfit   bool   // the override, or one of its forms, no longer fits the code's text, or numbers the arguments of an older one, so T skips it when given args
 	Meta     []byte // the key's meta
 
 	Plural bool // declared with Plural: edit it with SetForms
@@ -320,10 +378,10 @@ func (t *Translator) describeTx(top *bolt.Bucket, code string, e *entry) Entry {
 		return en
 	}
 	en.Text = en.Forms.main()
-	_, en.Misfit = t.misfit(e, code, en.Forms)
+	_, en.Misfit = t.misfitTx(top, code, e, en.Forms)
 	if base, _, ok := t.basedOnTx(top, code, e); ok {
 		en.BaseForms, en.Base = base, base.main()
-		en.Stale = base != t.baseTx(top, code, e)
+		en.Stale = e.orCode(base) != t.baseTx(top, code, e)
 	}
 	return en
 }
@@ -332,7 +390,7 @@ func (t *Translator) describeTx(top *bolt.Bucket, code string, e *entry) Entry {
 // there's one that fits, else the code's text.
 func (t *Translator) sourceTx(top *bolt.Bucket, e *entry) Forms {
 	if ov, ok := t.overrideTx(top, t.source.Code, e); ok {
-		if _, misfit := t.misfit(e, t.source.Code, ov); !misfit {
+		if _, misfit := t.misfitTx(top, t.source.Code, e, ov); !misfit {
 			return ov
 		}
 	}

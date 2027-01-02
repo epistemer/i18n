@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **A translation that numbers its arguments could show one in place of another**
+  (interface §5.2). When the code's text got another argument in front, from
+  `"Your code is %s"` to `"%s: your code is %s"`, a saved `"%[1]s"` still fitted by
+  its verbs and showed the new one. `T` skips such a translation now and shows the
+  source text, `Entry.Misfit` marks it and `Load` warns of it, as with one whose
+  verbs don't fit. Saving it again, changed or not, puts it back.
+  **What you may notice:** after the update, a numbered translation that was saved
+  for a text with another number of arguments shows the source text until somebody
+  has looked at it, also one where the numbers happened to be right. To add an
+  argument without that, put it last in the call and number the code's text:
+  `"%[2]s: your code is %[1]s"`.
+- **Hiding a source text** with `""`, or showing it again, no longer makes its
+  translations `Stale`, and an untouched file that is imported meanwhile no longer
+  confirms them.
+- **`Change.Stale`** of a regional locale says what `Entry.Stale` says after the
+  import. It was true where the base language's text had come to be the source's own,
+  or didn't fit.
+- **`po`:** the error for an escape that isn't UTF-8 names the line with the escape,
+  and not the one after the text.
+
 ## v0.10.0 (2026-12-28)
 
 - **XLIFF files** (interface §8.8, amendment I4): the new package `xliff` writes

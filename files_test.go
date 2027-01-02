@@ -432,6 +432,91 @@ func TestImport_HiddenSource(t *testing.T) {
 	}
 }
 
+// A source text that the deployment hides is as the code has it, for who
+// translates it: hiding it and showing it again is no new text.
+func TestStale_HiddenSource(t *testing.T) {
+	tr, c := filesSetup(t)
+	mustSet(t, tr, "sl", "a", "sl a")
+	mustSetForms(t, tr, "sl", "p", named("sl"))
+	c.tick()
+	f := mustExport(t, tr, "sl", Query{})
+	c.tick()
+	mustSet(t, tr, "en", "a", "")
+	mustSetForms(t, tr, "en", "p", Forms{})
+	for _, key := range []string{"a", "p"} {
+		if e := entryOf(t, tr, "sl", key); e.Stale || e.Base == "" {
+			t.Errorf("the source is hidden: %+v", e)
+		}
+	}
+	if got := summary(importBoth(t, tr, "sl", f)); got != "" {
+		t.Errorf("an untouched file: %s", got)
+	}
+
+	// Translated while it's hidden.
+	mustSet(t, tr, "ar", "a", "ar a")
+	f = mustExport(t, tr, "sl", Query{})
+	fill(&f, "a", Forms{Other: "sl b"})
+	c.tick()
+	if got := summary(importBoth(t, tr, "sl", f)); got != "a:edited" {
+		t.Errorf("changes = %s", got)
+	}
+	for _, key := range []string{"a", "p"} {
+		if _, err := tr.Reset("en", key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for code, key := range map[string]string{"sl": "a", "ar": "a"} {
+		if e := entryOf(t, tr, code, key); e.Stale || e.Base != "Apples" {
+			t.Errorf("shown again, %s: %+v", code, e)
+		}
+	}
+	mustSet(t, tr, "en", "a", "Pears")
+	if !entryOf(t, tr, "sl", "a").Stale {
+		t.Error("other words are a new text")
+	}
+
+	// A record from before this has nothing where the source was hidden.
+	err := tr.db.Update(func(tx *bolt.Tx) error {
+		return tr.saveTx(tr.top(tx), "ar", tr.reg.m["a"], Forms{Other: "ar a"}, Forms{})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Reset("en", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if entryOf(t, tr, "ar", "a").Stale {
+		t.Error("an older record: stale")
+	}
+}
+
+// What an import says of a translation is what the store says of it after.
+func TestImport_RegionalStaleAsInTheStore(t *testing.T) {
+	// The language's text was edited to the source's own.
+	tr, c := filesSetup(t)
+	mustSet(t, tr, "ar", "a", "ar 1")
+	c.tick()
+	f := mustExport(t, tr, "ar-EG", Query{})
+	fill(&f, "a", Forms{Other: "eg"})
+	c.tick()
+	mustSet(t, tr, "ar", "a", "Apples")
+	if got := summary(importBoth(t, tr, "ar-EG", f)); got != "a:added" || entryOf(t, tr, "ar-EG", "a").Stale {
+		t.Errorf("changes = %s, entry = %+v", got, entryOf(t, tr, "ar-EG", "a"))
+	}
+
+	// It doesn't fit, so the region never showed it, and the file has no time.
+	tr, c = filesSetup(t)
+	mustSet(t, tr, "ar", "n", "ar %d")
+	putOverride(t, tr, "ar", "n", "ar %s")
+	c.tick()
+	f = mustExport(t, tr, "ar-EG", Query{})
+	f.Exported = time.Time{}
+	fill(&f, "n", Forms{Other: "eg %d"})
+	if got := summary(importBoth(t, tr, "ar-EG", f)); got != "n:added" || entryOf(t, tr, "ar-EG", "n").Stale {
+		t.Errorf("changes = %s, entry = %+v", got, entryOf(t, tr, "ar-EG", "n"))
+	}
+}
+
 // A regional locale is based on its language's text, which no file has.
 func TestImport_Regional(t *testing.T) {
 	tr, c := filesSetup(t)

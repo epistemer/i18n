@@ -163,7 +163,7 @@ func (t *Translator) resolveTx(tx *bolt.Tx, code, name string, e *entry, args []
 			// doesn't fit takes the others with it: a page never mixes two
 			// languages by count (interface §5.4).
 			rules := plural.For(c)
-			if fitsForms(e.sig, ov, rules) {
+			if fitsForms(e.sig, ov, rules) && !t.misnumberedTx(top, c, e, ov) {
 				return shown{text: ov.Get(allForms[rules.Form(n)]), how: withCount}
 			}
 		}
@@ -182,7 +182,7 @@ func (t *Translator) resolveTx(tx *bolt.Tx, code, name string, e *entry, args []
 		if v == nil {
 			continue
 		}
-		if ov := string(v); len(args) == 0 || fitsText(sig, ov) {
+		if ov := string(v); len(args) == 0 || fitsText(sig, ov) && !t.misnumberedTx(top, c, e, Forms{Other: ov}) {
 			return shown{text: ov, how: withArgs}
 		}
 	}
