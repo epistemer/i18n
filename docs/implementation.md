@@ -241,6 +241,14 @@ An override **fits** the code text's signature when:
 - if it isn't `reordered`, it uses every argument the code uses (otherwise `fmt`
   would print `%!(EXTRA …)`, or the arguments would shift).
 
+That is asked of the text alone. A stored override that is `reordered` is asked one
+thing more (`misnumberedTx`): the text it was saved for, which the base record
+has, must use as many arguments as the code's does now, or its indexes are those of
+another list (interface §5.2). `T` reads that record only for an override with an
+index. A text that isn't `reordered` uses all its arguments, so it says how many
+there were; where that or the code's text is `reordered`, nobody knows, and the
+override fits by its verbs.
+
 `isFormat` answers a different question, for the places that don't know whether
 `T` gets arguments: `Set`, `Entry.Misfit`, `Load`'s warning, and the fallback
 texts `Search` shows. There a text whose directives are all like the `% o` in

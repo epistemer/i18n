@@ -4,6 +4,32 @@ Newest first. Every working session adds an entry: what landed, the decisions
 taken for you, what's next, and what's waiting on you. The terms are in
 [ownership.md](ownership.md).
 
+## 2027-01-02: a numbered translation of an older text, and issue 31
+
+- **Numbers of another list:** where a text got an argument in front of its others,
+  a translation with `%[1]s` from before showed the new one in place of the old.
+  *How it got in:* the fit rule asks which verbs each argument has, and an
+  index was allowed to leave one out. That the numbers were those of another list
+  was never written down, though the store has kept the text each override was
+  made from since v0.1. *Why nothing caught it:* the tests of a changed text used
+  overrides without indexes, which the count of arguments catches. *Now:* an
+  override with an index has to come from a text with as many arguments
+  (`numbered_test.go`, 12 pairs of texts, a region, a plural text, and the
+  source locale's own edits). *What can't be told:* two arguments of one verb
+  that change places. §5.2 says what to do then.
+- **Issue 31,** three points from the review of M7: a source text hidden after an
+  export, a region whose base language came to the source's own text, and the line
+  of a bad escape in a PO file. *How they got in:* the empty text was taken back to
+  the code's in the file and not in the store; `Change.Stale` was worked out from
+  times, apart from `Entry.Stale`; and the PO reader checks a text once it has all its
+  lines, and named the line where it stood by then. *Why nothing caught them:*
+  the tests compared the two answers only where the source changed, and the one of
+  the line asked for the line after the escape.
+- **What changes for an app:** see the changelog. Numbered translations of
+  texts whose arguments changed fall back until somebody has looked.
+- **Next:** the release.
+- **Waiting on you:** nothing; the rule in §5.2 is yours to overturn.
+
 ## 2026-12-28: the third, fourth and fifth looks at M7.3, by Gemini
 
 Nothing here was released. Fifteen faults were real and are mended:

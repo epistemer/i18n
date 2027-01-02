@@ -234,7 +234,7 @@ func (t *Translator) warnAfterLoad() {
 					return nil
 				}
 				ov, _ := t.overrideTx(top, string(code), e)
-				if text, misfit := t.misfit(e, string(code), ov); misfit {
+				if text, misfit := t.misfitTx(top, string(code), e, ov); misfit {
 					t.log.Warn("i18n: an override no longer fits its key's format verbs and is skipped when the key gets arguments",
 						"locale", string(code), "key", string(k), "override", text, "code_text", e.text)
 				}

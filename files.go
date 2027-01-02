@@ -76,7 +76,7 @@ type Change struct {
 	Plural   bool
 	Kind     ChangeKind
 	Old, New Forms // the locale's own text before, and the file's
-	Stale    bool  // made from a source text that has changed since the export
+	Stale    bool  // made from a source text that has changed since the export, as Entry.Stale will say
 	Err      error // why it's refused; public, like the Translator's other errors
 }
 
@@ -215,7 +215,9 @@ func (t *Translator) planTx(top *bolt.Bucket, code string, e *entry, u Unit, exp
 	}
 
 	from = t.baseTx(top, code, e)
-	if made, changed := t.madeFromTx(top, code, e, u, exported); changed {
+	// Stale as the store will have it: what may have changed can have come to the
+	// same text, or never have shown here.
+	if made, changed := t.madeFromTx(top, code, e, u, exported); changed && made != from {
 		from, c.Stale = made, true
 	}
 	base, at, known := t.basedOnTx(top, code, e)
@@ -229,7 +231,7 @@ func (t *Translator) planTx(top *bolt.Bucket, code string, e *entry, u Unit, exp
 		} else {
 			c.Kind = ChangeEdited
 		}
-	case known && base != from && !c.Stale:
+	case known && e.orCode(base) != from && !c.Stale:
 		c.Kind = ChangeConfirmed
 	}
 	return from

@@ -447,6 +447,18 @@ text and logs the error, at most once a minute.
   are passed, and skips an override that no longer fits (§5.1), so the page
   never shows `%!(EXTRA …)`. `Load` logs every override that no longer fits,
   and `Entry.Misfit` (§8.2) shows them to editors.
+- **Numbers of another list** (2027-01-02). Going from `"Your code is %s"` to
+  `"%s: your code is %s"`, a translation with `%[1]s` has verbs that fit, and shows
+  the new argument in place of the code. So an override with an explicit index
+  doesn't fit when the text it was saved for had another number of arguments. It
+  shows again once somebody saves it for the text of today. Where the store or that
+  text doesn't say how many there were (one that numbers its own arguments
+  may leave some out), the verbs alone decide, as before.
+  - **To add an argument and keep the translations,** put it last in the call and
+    number the code's text: `"%[2]s: your code is %[1]s"`. Then every number means
+    what it meant. A translation without numbers still has to be looked at.
+  - **Two arguments of one verb that change places** can't be told from other words:
+    the translation is `Stale` and shows. Give such a text a new key.
 
 ### 5.3 The context
 
@@ -688,7 +700,9 @@ unedited (in the source locale).
   translation already saved, and it follows the text the override really came
   from: `ar-EG` goes by the `ar` text when there is one, and an edit in the
   source locale by the code's text. It only marks: `T` still shows the
-  override. Saving the same text again clears it.
+  override. Saving the same text again clears it. A text that is hidden with `""`
+  is passed over, down to the code's text, as in a file (§8.6): hiding a source
+  text, or showing it again, makes nothing stale.
 
 ### 8.3 Searching
 
@@ -913,6 +927,7 @@ func (c Changes) Of(kind ChangeKind) Changes
 - A regional translation is based on its base language's text (`ar` for
   `ar-EG`), which no file has. When someone edits that after the export, or may
   have because the file has no time, the regional text is `Stale` too.
+- `Change.Stale` is what `Entry.Stale` will be after the import.
 - Texts that stay as they are aren't in `Changes`. When a file has a key twice,
   the first counts; `po.Read` and `xliff.Read` refuse such a file.
 - A `Translations` without a `Locale` is taken for any locale.
@@ -1124,3 +1139,4 @@ Both use the process's registry, so a component test sees the app's real keys.
 | 2026-12-26 | **Clarified: a plain percent sign isn't a verb** (§5.2). `Set` refused "50% Rabatt" for "50% off", because `fmt` reads `% o` as a verb. The rule said "when the code's text has verbs" and didn't say what counts as one in a text that's shown without `args`. No new exported API; `T` is unchanged. Decided by Claude; overturnable. In effect from v0.7.1 |
 | 2026-12-26 | **Amendment I4: plural texts and translation files** (§3.5, §5.4, §8, [ADR 0004](adr/0004-plurals-and-files.md)). `Plural` declares a text with a form for each of the language's plural categories, and its `T` takes the count as a parameter of its own. `SetForms` and `FormsOf` edit them, and `Entry.Stale` marks a translation whose source text changed. `Export`, `Preview` and `Import` move a locale's texts through plain data, which the packages `po` and `xliff` write and read. An edit made in the app after the export wins over the file, unless its key is named. The scope and the order (plural forms, PO, XLIFF) are epistemer's; the API was proposed by Claude and locked by epistemer as written on 2026-12-26. The plural texts and `Entry.Stale` are in effect from v0.8.0 (§3.5, §5.4, §8); `Export`, `Preview`, `Import` and `po` from v0.9.0 (§8.6, §8.7); `xliff` from v0.10.0 (§8.8). Clarified by Claude while building, from the design's review ([issue 27](https://github.com/epistemer/i18n/issues/27)): what stands for `Other` in a language without it, what `Stale` compares, one misfit form taking the others with it, and `T` without a translator |
 | 2026-12-27 | **`Unit.Hidden`** (§8.6). An exported text that was hidden on purpose says so, which I4 promised a translator and `Unit` had no field for. Proposed by Claude, approved by epistemer on 2026-12-27. In effect from v0.9.0, with `Export` |
+| 2027-01-02 | **Clarified: a numbered override of an older text** (§5.2). The rule allowed an index to leave an argument out, and didn't say what an index means once the code's text has another list of arguments. The store knows the text an override was saved for, so it's asked. No new exported API; `Entry.Misfit`, `Load`'s warning and `T` know it. Also §8.2 and §8.6: a hidden source text counts as the code's, and `Change.Stale` is what the store says ([issue 31](https://github.com/epistemer/i18n/issues/31)). Decided by Claude; overturnable, proposed for epistemer to see before the release |

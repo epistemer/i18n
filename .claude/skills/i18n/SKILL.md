@@ -130,7 +130,12 @@ and its translations stay behind under the old name.
   with explicit indexes (`%[2]s … %[1]d`). Write a literal `%` as `%%` when the
   text has verbs. If the code's verbs change later, `T` skips overrides that
   no longer fit (`Entry.Misfit` flags them) rather than printing
-  `%!(EXTRA …)`.
+  `%!(EXTRA …)`. Newer than v0.10.0: an override with an index that was saved for
+  a text with another number of arguments doesn't fit either, since its numbers
+  may name others by now. So **to add an argument, put it last** in the call and
+  number the code's text: from `"Your code is %s"` to
+  `"%[2]s: your code is %[1]s"`. Where two arguments of one verb change places, give
+  the text a new key: nothing can tell.
 - **A text that depends on a count is a `Plural`** (v0.8.0), never two keys and
   an `if n == 1`: other languages have up to six forms.
   `var L10nBooks = i18n.Plural("cart.books", i18n.Forms{One: "One book", Other: "%d books"})`,
